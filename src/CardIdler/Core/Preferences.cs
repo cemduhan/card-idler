@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,6 +13,16 @@ namespace CardIdler.Core
         public List<uint> Excluded { get; set; } = new List<uint>();
         public bool TrayNoticeShown { get; set; }
 
+        /// <summary>Off by default: it takes many games past Steam's refund limit at once.</summary>
+        public bool WarmUp { get; set; }
+        public double WarmUpHours { get; set; } = 3;
+        public int WarmUpGames { get; set; } = MaxGames - 2;
+        public bool PauseWhilePlaying { get; set; } = true;
+
+        /// <summary>The most games Steam counts as running at once.</summary>
+        public const int MaxGames = 32;
+        public const double MinHours = 0.5, MaxHours = 10;
+
         public static Preferences Load(string path)
         {
             if (!File.Exists(path)) return new Preferences();
@@ -20,6 +31,8 @@ namespace CardIdler.Core
                 Preferences loaded = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path)) ?? new Preferences();
                 loaded.Order ??= new List<uint>();
                 loaded.Excluded ??= new List<uint>();
+                loaded.WarmUpHours = Math.Clamp(loaded.WarmUpHours, MinHours, MaxHours);
+                loaded.WarmUpGames = Math.Clamp(loaded.WarmUpGames, 1, MaxGames);
                 return loaded;
             }
             catch (JsonException)

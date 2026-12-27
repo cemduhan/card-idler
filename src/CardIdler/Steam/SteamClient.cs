@@ -22,6 +22,35 @@ public static class SteamClient
         }
     }
 
+    // Steam apps that people leave running in the background; they aren't games being played.
+    private static readonly HashSet<uint> BackgroundApps =
+    [
+        431960, // Wallpaper Engine
+        388080, // Borderless Gaming
+        629520, // Soundpad
+    ];
+
+    /// <summary>
+    /// Apps Steam says are running, including the ones idled here. Steam flags every running
+    /// installed app, and separately records the most recently started one, installed or not.
+    /// </summary>
+    public static List<(uint AppId, string Name)> GetRunningGames()
+    {
+        var running = new List<(uint, string)>();
+        using RegistryKey steam = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+        using RegistryKey apps = steam?.OpenSubKey("Apps");
+        if (apps == null) return running;
+
+        uint latest = steam.GetValue("RunningAppID") is int id ? unchecked((uint)id) : 0;
+        var appIds = apps.GetSubKeyNames().Select(name => uint.TryParse(name, out uint appId) ? appId : 0).Append(latest);
+        foreach (uint appId in appIds.Where(a => a != 0 && !BackgroundApps.Contains(a)).Distinct())
+        {
+            using RegistryKey app = apps.OpenSubKey(appId.ToString());
+            if (appId == latest || app?.GetValue("Running") is 1)
+                running.Add((appId, app?.GetValue("Name") as string ?? "another game"));
+        }
+        return running;
+    }
     /// <summary>SteamID64 signed in to the desktop client, or null.</summary>
     public static ulong? ActiveSteamId =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam\ActiveProcess", "ActiveUser", 0) is int id && id != 0
@@ -91,17 +120,45 @@ public static unsafe class IdleProcess
     }
 }
 
-/// <summary>Starts and stops the idle process from the main window.</summary>
+/// <summary>Starts and stops idle processes, one per game, from the main window.</summary>
 public sealed class IdleRunner : IDisposable
 {
-    private Process process;
+    private readonly Dictionary<uint, Process> processes = [];
+    private readonly Dictionary<uint, DateTime> stopped = [];
 
-    public bool IsAlive => process is { HasExited: false };
+    public bool AllAlive => processes.Values.All(p => !p.HasExited);
 
-    /// <summary>Starts idling; throws with a readable message if Steam refuses.</summary>
-    public async Task StartAsync(uint appId)
+    /// <summary>True for games idled here, including ones Steam may still be closing.</summary>
+    public bool IsOurs(uint appId) =>
+        processes.ContainsKey(appId) ||
+        (stopped.TryGetValue(appId, out DateTime at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(15));
+
+    /// <summary>
+    /// Idles exactly these games, leaving ones already running alone.
+    /// Stops everything and throws a readable message if Steam refuses.
+    /// </summary>
+    public async Task SetGamesAsync(IReadOnlyCollection<uint> appIds, IProgress<int> progress)
     {
-        Stop();
+        foreach (uint appId in processes.Keys.Except(appIds).ToList()) Stop(appId);
+        foreach (uint appId in processes.Where(p => p.Value.HasExited).Select(p => p.Key).ToList()) Stop(appId);
+        try
+        {
+            // One after another, so Steam isn't hit with 30 connections at once.
+            foreach (uint appId in appIds.Where(id => !processes.ContainsKey(id)).ToList())
+            {
+                await StartAsync(appId);
+                progress.Report(processes.Count);
+            }
+        }
+        catch
+        {
+            StopAll();
+            throw;
+        }
+    }
+
+    private async Task StartAsync(uint appId)
+    {
         var info = new ProcessStartInfo(Environment.ProcessPath)
         {
             UseShellExecute = false,
@@ -113,7 +170,7 @@ public sealed class IdleRunner : IDisposable
         info.ArgumentList.Add(Environment.ProcessId.ToString());
 
         Process started = Process.Start(info);
-        process = started;
+        processes[appId] = started;
         string line;
         try
         {
@@ -121,20 +178,16 @@ public sealed class IdleRunner : IDisposable
         }
         catch (TimeoutException)
         {
-            Stop();
             throw new InvalidOperationException("Steam did not respond.");
         }
-
         if (line != IdleProcess.Ready)
-        {
-            Stop();
             throw new InvalidOperationException(line ?? "The idle process closed unexpectedly.");
-        }
     }
 
-    public void Stop()
+    private void Stop(uint appId)
     {
-        if (process == null) return;
+        if (!processes.Remove(appId, out Process process)) return;
+        stopped[appId] = DateTime.UtcNow;
         try
         {
             process.Kill();
@@ -142,8 +195,12 @@ public sealed class IdleRunner : IDisposable
         }
         catch (InvalidOperationException) { /* already exited */ }
         process.Dispose();
-        process = null;
     }
 
-    public void Dispose() => Stop();
+    public void StopAll()
+    {
+        foreach (uint appId in processes.Keys.ToList()) Stop(appId);
+    }
+
+    public void Dispose() => StopAll();
 }

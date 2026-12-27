@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -5,18 +6,39 @@ namespace CardIdler.Core
 {
     public enum QueueState { Stopped, Running, Paused }
 
-    /// <summary>Decides which game should be idling. Has no UI, network or process code.</summary>
+    /// <summary>
+    /// Decides which games should be idling: one at a time to collect cards or, in warm-up,
+    /// a group at once to build up hours. Has no UI, network or process code.
+    /// </summary>
     public sealed class IdleQueue
     {
         private readonly List<CardGame> games = new List<CardGame>();
         private readonly HashSet<uint> skipped = new HashSet<uint>();
         private readonly HashSet<uint> excluded = new HashSet<uint>();
+        private List<CardGame> active = new List<CardGame>();
+        private bool warmUp;
+        private double warmUpHours;
+        private int warmUpGames;
 
         public QueueState State { get; private set; }
-        public CardGame Current { get; private set; }
+        public bool IsWarmingUp { get; private set; }
+
+        /// <summary>The games to idle now, or to resume when paused.</summary>
+        public IList<CardGame> Active { get { return active.AsReadOnly(); } }
+
+        /// <summary>The one game being idled for cards; null during warm-up.</summary>
+        public CardGame Current { get { return IsWarmingUp ? null : active.FirstOrDefault(); } }
+
         public IList<CardGame> Games { get { return games.AsReadOnly(); } }
         public bool HasWork { get { return games.Any(CanIdle); } }
 
+        /// <summary>Hours until every game in the current group is warmed up.</summary>
+        public double WarmUpHoursLeft
+        {
+            get { return IsWarmingUp ? active.Max(g => Math.Max(0, warmUpHours - g.HoursPlayed)) : 0; }
+        }
+
+        public bool IsActive(CardGame game) { return active.Contains(game); }
         public bool IsSkipped(CardGame game) { return skipped.Contains(game.AppId); }
         public bool IsExcluded(CardGame game) { return excluded.Contains(game.AppId); }
 
@@ -35,17 +57,30 @@ namespace CardIdler.Core
             skipped.Clear();
             excluded.Clear();
             excluded.UnionWith(preferences.Excluded);
-            Current = null;
+            active.Clear();
+            IsWarmingUp = false;
             State = QueueState.Stopped;
+            Configure(preferences);
         }
 
         public void Clear() { Load(Enumerable.Empty<CardGame>(), new Preferences()); }
 
-        /// <summary>Starts, or resumes the paused game.</summary>
+        /// <summary>Applies changed warm-up settings, choosing games again if started.</summary>
+        public void Configure(Preferences preferences)
+        {
+            warmUp = preferences.WarmUp;
+            warmUpHours = preferences.WarmUpHours;
+            warmUpGames = preferences.WarmUpGames;
+            if (State == QueueState.Stopped) return;
+            active.Clear();
+            Choose();
+        }
+
+        /// <summary>Starts, or resumes the paused games.</summary>
         public void Start()
         {
-            if (Current == null) MoveNext();
-            else State = QueueState.Running;
+            if (active.Count == 0) Choose();
+            if (active.Count > 0) State = QueueState.Running;
         }
 
         public void Pause()
@@ -53,23 +88,23 @@ namespace CardIdler.Core
             if (State == QueueState.Running) State = QueueState.Paused;
         }
 
-        /// <summary>Skips the current game until the list is reloaded. Stays paused if paused.</summary>
-        public void Skip()
+        /// <summary>Skips an active game until the list is reloaded. Stays paused if paused.</summary>
+        public void Skip(CardGame game)
         {
-            if (Current == null) return;
-            skipped.Add(Current.AppId);
-            MoveNextKeepingPause();
+            if (!active.Contains(game)) return;
+            skipped.Add(game.AppId);
+            Choose();
         }
 
-        /// <summary>Excludes or re-includes a game. Excluding the current game moves on.</summary>
+        /// <summary>Excludes or re-includes a game. Excluding an active game replaces it.</summary>
         public void SetExcluded(CardGame game, bool exclude)
         {
             if (exclude) excluded.Add(game.AppId);
             else excluded.Remove(game.AppId);
-            if (exclude && game == Current) MoveNextKeepingPause();
+            if (exclude && active.Contains(game)) Choose();
         }
 
-        /// <summary>Moves a game up (-1) or down (+1). Never interrupts the current game.</summary>
+        /// <summary>Moves a game up (-1) or down (+1). Never interrupts active games.</summary>
         public void Move(CardGame game, int offset)
         {
             int from = games.IndexOf(game);
@@ -85,25 +120,42 @@ namespace CardIdler.Core
             CardGame game = games.FirstOrDefault(g => g.AppId == appId);
             if (game == null || drops == null) return;
             game.DropsRemaining = drops.Value;
-            if (game == Current && drops.Value == 0) MoveNextKeepingPause();
+            if (drops.Value == 0 && active.Contains(game)) Choose();
         }
+
+        /// <summary>
+        /// Adds time that the active games just spent idling. Returns true when that
+        /// changed which games should be active.
+        /// </summary>
+        public bool AddPlaytime(TimeSpan elapsed)
+        {
+            if (State != QueueState.Running) return false;
+            foreach (CardGame game in active) game.HoursPlayed += elapsed.TotalHours;
+            if (!IsWarmingUp || active.All(IsCold)) return false;
+            Choose();
+            return true;
+        }
+
+        private bool IsCold(CardGame game) { return game.HoursPlayed < warmUpHours; }
 
         private bool CanIdle(CardGame game)
         {
             return game.DropsRemaining > 0 && !skipped.Contains(game.AppId) && !excluded.Contains(game.AppId);
         }
 
-        private void MoveNextKeepingPause()
+        /// <summary>Keeps active games that still qualify and fills the free places.</summary>
+        private void Choose()
         {
-            bool wasPaused = State == QueueState.Paused;
-            MoveNext();
-            if (wasPaused && Current != null) State = QueueState.Paused;
-        }
-
-        private void MoveNext()
-        {
-            Current = games.FirstOrDefault(CanIdle);
-            State = Current == null ? QueueState.Stopped : QueueState.Running;
+            List<CardGame> keep = active.Where(CanIdle).ToList();
+            if (IsWarmingUp || keep.Count == 0)
+            {
+                List<CardGame> group = warmUp
+                    ? keep.Concat(games).Where(g => CanIdle(g) && IsCold(g)).Distinct().Take(warmUpGames).ToList()
+                    : new List<CardGame>();
+                IsWarmingUp = group.Count > 0;
+                active = IsWarmingUp ? group : games.Where(CanIdle).Take(1).ToList();
+            }
+            if (active.Count == 0) State = QueueState.Stopped;
         }
     }
 }

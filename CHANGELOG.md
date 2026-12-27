@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.3.0
+
+- Warm-up: build up hours for up to 32 games together before collecting cards one game at a time. Off by default.
+- Idling pauses while you play a real game and resumes afterwards.
+- Settings window.
+
 ## 0.2.0
 
 - Tray icon: closing the window keeps the app running.

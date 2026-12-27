@@ -29,6 +29,7 @@ public sealed class MainForm : Form
     private readonly Button upButton = MakeButton("Move up");
     private readonly Button downButton = MakeButton("Move down");
     private readonly Button excludeButton = MakeButton("Exclude");
+    private readonly Button settingsButton = MakeButton("Settings");
     private readonly Label status = new()
     {
         Dock = DockStyle.Bottom, AutoSize = false, Height = 36, Padding = new Padding(10, 0, 10, 0),
@@ -43,23 +44,27 @@ public sealed class MainForm : Form
     private bool updatingList;
     private bool checkFailureNotified;
     private DateTime nextCheck;
+    private DateTime lastTick;
+    private string pausedForGame; // name of the real game that idling is waiting for
+    private int quietTicks;
+    private readonly HashSet<uint> playAnyway = []; // games the user chose to keep idling alongside
 
     public MainForm()
     {
         Text = "Card Idler " + Application.ProductVersion.Split('+')[0]; // drop the commit id
         Icon = TrayIcon.CreateImage();
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(760, 620);
+        ClientSize = new Size(860, 620);
         MinimumSize = new Size(560, 400);
         StartPosition = FormStartPosition.CenterScreen;
 
-        list.Columns.Add("Game", 380);
+        list.Columns.Add("Game", 480);
         list.Columns.Add("Drops left", 90, HorizontalAlignment.Right);
         list.Columns.Add("Hours", 80, HorizontalAlignment.Right);
         list.Columns.Add("Status", 130);
 
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
-        toolbar.Controls.AddRange([startButton, skipButton, upButton, downButton, excludeButton, refreshButton, accountButton]);
+        toolbar.Controls.AddRange([startButton, skipButton, upButton, downButton, excludeButton, refreshButton, settingsButton, accountButton]);
         Controls.AddRange([list, view, toolbar, status]);
 
         browser = new CommunityBrowser(view);
@@ -72,6 +77,7 @@ public sealed class MainForm : Form
         downButton.Click += (_, _) => MoveSelected(1);
         excludeButton.Click += async (_, _) => await RunAsync(ToggleExcludedAsync);
         refreshButton.Click += async (_, _) => await RunAsync(LoadGamesAsync);
+        settingsButton.Click += async (_, _) => await RunAsync(ChangeSettingsAsync);
         accountButton.Click += async (_, _) => await RunAsync(AccountClickedAsync);
         list.SelectedIndexChanged += (_, _) => { if (!updatingList) UpdateButtons(); };
         timer.Tick += async (_, _) => await OnTickAsync();
@@ -172,7 +178,7 @@ public sealed class MainForm : Form
         }
         else if (account != null)
         {
-            runner.Stop();
+            StopIdling();
             queue.Clear();
             browser.SignOut();
             account = null;
@@ -204,7 +210,7 @@ public sealed class MainForm : Form
 
     private async Task LoadGamesAsync()
     {
-        runner.Stop();
+        StopIdling();
         queue.Clear();
         queue.Load(await browser.GetGamesAsync(new Progress<string>(text => { if (busy) status.Text = text; })), preferences);
         status.Text = queue.Games.Count == 0
@@ -217,19 +223,46 @@ public sealed class MainForm : Form
         if (queue.State == QueueState.Running)
         {
             queue.Pause();
-            runner.Stop();
-            status.Text = $"Paused on {queue.Current.Name}.";
+            runner.StopAll();
+            status.Text = PausedText;
             return;
         }
+        // Resuming by hand while a game is open means: idle anyway until that game closes.
+        if (pausedForGame != null) playAnyway.UnionWith(GetGamesBeingPlayed().Select(g => g.AppId));
+        pausedForGame = null;
         queue.Start();
         await ApplyQueueAsync();
     }
 
     private async Task SkipAsync()
     {
-        queue.Skip();
+        CardGame game = SkipTarget;
+        if (game == null) return;
+        queue.Skip(game);
         await ApplyQueueAsync();
     }
+
+    private async Task ChangeSettingsAsync()
+    {
+        using var dialog = new SettingsForm(preferences);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        dialog.ApplyTo(preferences);
+        SavePreferences();
+        queue.Configure(preferences);
+        if (queue.State != QueueState.Stopped) await ApplyQueueAsync();
+    }
+
+    private void StopIdling()
+    {
+        runner.StopAll();
+        pausedForGame = null;
+        playAnyway.Clear();
+    }
+
+    private string PausedText => queue.IsWarmingUp ? "Warm-up paused." : $"Paused on {queue.Current.Name}.";
+
+    /// <summary>The single game, or the selected one when several are warming up.</summary>
+    private CardGame SkipTarget => queue.Current ?? (Selected is CardGame game && queue.IsActive(game) ? game : null);
 
     private void MoveSelected(int offset)
     {
@@ -246,34 +279,74 @@ public sealed class MainForm : Form
         CardGame game = Selected;
         if (game == null) return;
         bool exclude = !queue.IsExcluded(game);
-        bool wasCurrent = game == queue.Current;
+        bool wasActive = queue.IsActive(game);
         queue.SetExcluded(game, exclude);
         preferences.UpdateFrom(queue);
         SavePreferences();
-        if (wasCurrent) await ApplyQueueAsync();
+        if (wasActive) await ApplyQueueAsync();
     }
 
-    /// <summary>Makes the idle process match the queue.</summary>
+    /// <summary>Makes the idle processes match the queue.</summary>
     private async Task ApplyQueueAsync()
     {
-        runner.Stop();
         if (queue.State != QueueState.Running)
         {
-            status.Text = queue.Current == null ? "Finished: nothing left to idle." : $"Paused on {queue.Current.Name}.";
+            runner.StopAll();
+            status.Text = queue.State == QueueState.Stopped ? "Finished: nothing left to idle." : PausedText;
             return;
         }
+        if (PauseIfPlaying()) return;
 
         try
         {
             CheckSteamAccount();
-            await runner.StartAsync(queue.Current.AppId);
+            uint[] appIds = queue.Active.Select(g => g.AppId).ToArray();
+            await runner.SetGamesAsync(appIds, new Progress<int>(count =>
+            {
+                if (busy && appIds.Length > 1) status.Text = $"Starting games: {count} of {appIds.Length}...";
+            }));
         }
         catch
         {
             queue.Pause();
+            runner.StopAll();
             throw;
         }
+        lastTick = DateTime.UtcNow;
         ScheduleCheck();
+    }
+
+    private List<(uint AppId, string Name)> GetGamesBeingPlayed() =>
+        SteamClient.GetRunningGames().Where(g => !runner.IsOurs(g.AppId)).ToList();
+
+    /// <summary>Pauses, to resume by itself later, when the user is playing a real game.</summary>
+    private bool PauseIfPlaying()
+    {
+        List<(uint AppId, string Name)> playing = GetGamesBeingPlayed();
+        playAnyway.IntersectWith(playing.Select(g => g.AppId)); // forget games that have closed
+        playing.RemoveAll(g => playAnyway.Contains(g.AppId));
+        if (!preferences.PauseWhilePlaying || playing.Count == 0) return false;
+
+        queue.Pause();
+        runner.StopAll();
+        pausedForGame = playing[0].Name;
+        quietTicks = 0;
+        status.Text = $"Paused while you play {pausedForGame}. Idling resumes when you close it.";
+        return true;
+    }
+
+    /// <summary>Resumes once no game has been open for two checks in a row.</summary>
+    private async Task ResumeAfterPlayingAsync()
+    {
+        if (!SteamClient.IsRunning) return;
+        quietTicks = preferences.PauseWhilePlaying && GetGamesBeingPlayed().Count > 0 ? 0 : quietTicks + 1;
+        if (quietTicks < 2) return;
+        await RunAsync(async () =>
+        {
+            pausedForGame = null;
+            queue.Start();
+            await ApplyQueueAsync();
+        });
     }
 
     private void CheckSteamAccount()
@@ -286,22 +359,63 @@ public sealed class MainForm : Form
     private void ScheduleCheck()
     {
         nextCheck = DateTime.Now + CheckInterval;
-        status.Text = $"Idling {queue.Current.Name}. Next check at {nextCheck:t}.";
+        ShowProgress();
+    }
+
+    private void ShowProgress()
+    {
+        if (queue.IsWarmingUp)
+        {
+            var left = TimeSpan.FromHours(queue.WarmUpHoursLeft);
+            status.Text = $"Warming up {queue.Active.Count} games to {preferences.WarmUpHours:0.#} hours each. " +
+                          $"About {(int)left.TotalHours} h {left.Minutes} min left for this group.";
+        }
+        else status.Text = $"Idling {queue.Current.Name}. Next check at {nextCheck:t}.";
     }
 
     private async Task OnTickAsync()
     {
-        if (busy || queue.State != QueueState.Running) return;
-        if (!runner.IsAlive || !SteamClient.IsRunning)
+        if (busy) return;
+        if (pausedForGame != null)
+        {
+            await ResumeAfterPlayingAsync();
+            return;
+        }
+        if (queue.State != QueueState.Running) return;
+        if (!runner.AllAlive || !SteamClient.IsRunning)
         {
             queue.Pause();
-            runner.Stop();
-            status.Text = "Idling stopped because Steam closed. Press Resume when it is open again.";
-            tray.Notify("Idling stopped", "Steam closed. Resume when it is open again.", ToolTipIcon.Warning);
+            runner.StopAll();
+            const string reason = "Steam closed, or an idled game was stopped.";
+            status.Text = "Idling stopped: " + reason + " Press Resume to continue.";
+            tray.Notify("Idling stopped", reason, ToolTipIcon.Warning);
             UpdateUi();
             return;
         }
-        if (DateTime.Now >= nextCheck) await RunAsync(CheckDropsAsync);
+        if (PauseIfPlaying())
+        {
+            UpdateUi();
+            return;
+        }
+
+        // Cap the step so time the PC spent asleep isn't counted as playtime.
+        TimeSpan elapsed = DateTime.UtcNow - lastTick;
+        lastTick = DateTime.UtcNow;
+        bool wasWarmingUp = queue.IsWarmingUp;
+        bool changed = queue.AddPlaytime(elapsed < TimeSpan.FromSeconds(30) ? elapsed : TimeSpan.FromSeconds(30));
+        if (changed)
+        {
+            if (wasWarmingUp && !queue.IsWarmingUp && queue.Current != null)
+                tray.Notify("Warm-up is done", $"Now collecting cards from {queue.Current.Name}.");
+            await RunAsync(ApplyQueueAsync);
+        }
+        else if (queue.IsWarmingUp)
+        {
+            ShowProgress();
+            UpdateUi();
+        }
+        else if (DateTime.Now >= nextCheck) await RunAsync(CheckDropsAsync);
+        else UpdateUi();
     }
 
     private async Task CheckDropsAsync()
@@ -335,7 +449,8 @@ public sealed class MainForm : Form
             ScheduleCheck();
             return;
         }
-        tray.Notify(game.Name + " is done", queue.Current == null ? "Nothing left to idle." : $"Next: {queue.Current.Name}.");
+        tray.Notify(game.Name + " is done", queue.IsWarmingUp ? "Next: warming up more games."
+            : queue.Current == null ? "Nothing left to idle." : $"Next: {queue.Current.Name}.");
         await ApplyQueueAsync();
     }
 
@@ -357,8 +472,9 @@ public sealed class MainForm : Form
         {
             QueueState.Running => "Pause", QueueState.Paused => "Resume", _ => "Start",
         };
-        startButton.Enabled = ready && (queue.Current != null || queue.HasWork);
-        skipButton.Enabled = ready && queue.Current != null;
+        startButton.Enabled = ready && (queue.Active.Count > 0 || queue.HasWork);
+        skipButton.Enabled = ready && SkipTarget != null;
+        settingsButton.Enabled = !busy && !signingIn;
         upButton.Enabled = ready && index > 0;
         downButton.Enabled = ready && index >= 0 && index < queue.Games.Count - 1;
         excludeButton.Enabled = ready && selected != null;
@@ -369,6 +485,7 @@ public sealed class MainForm : Form
 
         string tooltip = queue.State switch
         {
+            QueueState.Running when queue.IsWarmingUp => $"Warming up {queue.Active.Count} games",
             QueueState.Running => $"Idling {queue.Current.Name}", QueueState.Paused => "Card Idler (paused)", _ => "Card Idler",
         };
         tray.Update(tooltip, startButton.Text, startButton.Enabled, skipButton.Enabled);
@@ -386,7 +503,8 @@ public sealed class MainForm : Form
         for (int i = 0; i < queue.Games.Count; i++)
         {
             CardGame game = queue.Games[i];
-            string state = game == queue.Current ? (queue.State == QueueState.Running ? "Idling" : "Paused")
+            string state = queue.IsActive(game)
+                ? (queue.State != QueueState.Running ? "Paused" : queue.IsWarmingUp ? "Warming up" : "Idling")
                 : game.DropsRemaining == 0 ? "Done"
                 : queue.IsExcluded(game) ? "Excluded"
                 : queue.IsSkipped(game) ? "Skipped" : "Waiting";

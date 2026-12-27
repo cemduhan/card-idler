@@ -14,6 +14,13 @@ Written from scratch; it contains no code from Idle Master or Idle Master Extend
 **Skip** leaves a game out until you press **Refresh**.
 Select a game to **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
 
+**Settings** has two options:
+
+- **Warm-up** (off by default) is for accounts that get no cards until a game has a few hours of playtime.
+  It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
+- **Pause while I play** stops idling when you start a real Steam game and resumes after you close it.
+  It can't detect you playing the same game that is being idled, so pause by hand for that one.
+
 Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose **Exit**.
 It notifies you when a game is done or idling stops.
 
