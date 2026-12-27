@@ -12,13 +12,15 @@ public static class SteamClient
     public static string InstallPath =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
 
-    public static bool IsRunning
+    /// <summary>The Steam client's process id, or null when it isn't running.</summary>
+    public static int? ProcessId
     {
         get
         {
             Process[] found = Process.GetProcessesByName("steam");
+            int? id = found.Length > 0 ? found[0].Id : null;
             foreach (Process process in found) process.Dispose();
-            return found.Length > 0;
+            return id;
         }
     }
 

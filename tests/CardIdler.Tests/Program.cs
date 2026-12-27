@@ -49,6 +49,8 @@ internal static class Tests
         Equal("single page", 1, BadgeParser.ParsePageCount(""));
         Equal("signed in", (ulong?)76561197960265729, BadgeParser.GetSignedInSteamId(BadgesPage));
         Equal("signed out", (ulong?)null, BadgeParser.GetSignedInSteamId("g_steamID = false;"));
+        Equal("clearly signed out", true, BadgeParser.IsSignedOut("g_steamID = false;"));
+        Equal("error page is not signed out", false, BadgeParser.IsSignedOut("<h1>Sorry!</h1>"));
         Equal("zero drops", (int?)0, BadgeParser.ParseDropsRemaining(@"<span class=""progress_info_bold"">No card drops remaining</span>"));
         Equal("error page is unknown, not zero", (int?)null, BadgeParser.ParseDropsRemaining("<h1>Sorry!</h1>"));
 
@@ -78,6 +80,10 @@ internal static class Tests
         TestOrderAndExcludes();
         TestPreferencesFile();
         TestWarmUp();
+        TestUpdateKeepsIdling();
+        TestPostponeAndTop();
+        TestRefundHold();
+        TestGroupMoves();
 
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures == 0 ? 0 : 1;
@@ -121,11 +127,13 @@ internal static class Tests
         try
         {
             Equal("missing file gives defaults", 0, Preferences.Load(path).Excluded.Count);
-            new Preferences { Order = { 5, 6 }, Excluded = { 7 }, TrayNoticeShown = true }.Save(path);
+            new Preferences { Order = { 5, 6 }, Excluded = { 7 }, TrayNoticeShown = true, WarmUp = true, WarmUpGames = 12 }.Save(path);
             Preferences loaded = Preferences.Load(path);
             Equal("order round trip", "5,6", string.Join(",", loaded.Order));
             Equal("exclude round trip", "7", string.Join(",", loaded.Excluded));
             Equal("flag round trip", true, loaded.TrayNoticeShown);
+            Equal("warm-up is off after a restart", false, loaded.WarmUp);
+            Equal("warm-up size is remembered", 12, loaded.WarmUpGames);
             File.WriteAllText(path, "{\"Order\":[4],\"WarmUpGames\":500,\"WarmUpHours\":-1}");
             loaded = Preferences.Load(path);
             Equal("limits group size", 32, loaded.WarmUpGames);
@@ -186,6 +194,104 @@ internal static class Tests
         queue.Configure(settings);
         Equal("turning it off returns to single", 3u, queue.Current.AppId);
         Equal("and keeps running", QueueState.Running, queue.State);
+    }
+
+    private static CardGame Game(uint id, int drops, double hours = 5)
+    {
+        return new CardGame { AppId = id, DropsRemaining = drops, HoursPlayed = hours };
+    }
+
+    private static void TestUpdateKeepsIdling()
+    {
+        var settings = new Preferences();
+        IdleQueue queue = NewQueue(settings);
+        queue.Move(queue.Games[2], -1); // 1,3,2
+        queue.Start();
+        queue.AddPlaytime(TimeSpan.FromHours(6));
+        queue.Update(new[] { Game(4, 1), Game(2, 1), Game(1, 2), Game(3, 1) }, settings);
+        Equal("update keeps order, adds new last", "1,3,2,4", Ids(queue));
+        Equal("update keeps idling", "1 Running", queue.Current.AppId + " " + queue.State);
+        Equal("update keeps counted hours", 6.0, queue.Current.HoursPlayed);
+        Equal("update keeps time without drop", 6.0, queue.Current.HoursWithoutDrop);
+        queue.Update(new[] { Game(1, 1), Game(2, 1), Game(3, 1) }, settings);
+        Equal("a drop resets the time", 0.0, queue.Current.HoursWithoutDrop);
+        queue.Pause();
+        queue.Update(new[] { Game(2, 1), Game(3, 1) }, settings);
+        Equal("finished game is replaced, stays paused", "3 Paused", queue.Current.AppId + " " + queue.State);
+        queue.Update(new CardGame[0], settings);
+        Equal("empty update stops", QueueState.Stopped, queue.State);
+
+        settings.WarmUp = true;
+        settings.WarmUpGames = 2;
+        queue = new IdleQueue();
+        queue.Load(new[] { Game(1, 1, 0), Game(2, 1, 0), Game(3, 1, 0) }, settings);
+        queue.Start();
+        queue.Update(new[] { Game(3, 1, 0), Game(2, 1, 0), Game(1, 1, 0) }, settings);
+        Equal("update keeps the warm-up group", "1,2", ActiveIds(queue));
+    }
+
+    private static void TestPostponeAndTop()
+    {
+        IdleQueue queue = NewQueue();
+        queue.Start();
+        queue.MoveToTop(new[] { queue.Games[2] });
+        Equal("idle next goes first", "3,1,2", Ids(queue));
+        Equal("without interrupting", 1u, queue.Current.AppId);
+        queue.Postpone();
+        Equal("postponed game goes last", "3,2,1", Ids(queue));
+        Equal("top game is next", 3u, queue.Current.AppId);
+
+        queue = new IdleQueue();
+        queue.Load(new[] { Game(1, 1) }, new Preferences());
+        queue.Start();
+        queue.AddPlaytime(TimeSpan.FromHours(5));
+        queue.Postpone();
+        Equal("the only game carries on", "1 Running", queue.Current.AppId + " " + queue.State);
+        Equal("with a new count", 0.0, queue.Current.HoursWithoutDrop);
+    }
+
+    private static void TestGroupMoves()
+    {
+        var queue = new IdleQueue();
+        queue.Load(Enumerable.Range(1, 5).Select(i => Game((uint)i, 1)), new Preferences());
+        CardGame[] chosen = { queue.Games[3], queue.Games[1] }; // 4 and 2, selected out of order
+        queue.Move(chosen, -1);
+        Equal("group moves up", "2,1,4,3,5", Ids(queue));
+        queue.Move(chosen, -1);
+        Equal("group closes up at the top", "2,4,1,3,5", Ids(queue));
+        queue.Move(chosen, -1);
+        Equal("and keeps its order there", "2,4,1,3,5", Ids(queue));
+        for (int i = 0; i < 6; i++) queue.Move(chosen, 1);
+        Equal("same at the bottom", "1,3,5,2,4", Ids(queue));
+        queue.MoveToTop(chosen);
+        Equal("group goes to the top in order", "2,4,1,3,5", Ids(queue));
+    }
+
+    private static void TestRefundHold()
+    {
+        var settings = new Preferences { HoldRefundable = true };
+        var queue = new IdleQueue();
+        queue.Load(new[] { Game(1, 1, 0.5), Game(2, 1, 2), Game(3, 1, 0) }, settings);
+        queue.Start();
+        Equal("holds games under 2 hours", 2u, queue.Current.AppId);
+        queue.Allow(queue.Games[2]);
+        queue.UpdateDrops(2, 0);
+        Equal("allowed game is idled", 3u, queue.Current.AppId);
+        settings.UpdateFrom(queue);
+        Equal("allowed is saved", "3", string.Join(",", settings.Allowed));
+        queue.SetExcluded(queue.Games[2], true);
+        Equal("excluding withdraws it", false, queue.IsAllowed(queue.Games[2]));
+        Equal("only held games left", false, queue.HasWork);
+        settings.HoldRefundable = false;
+        queue.Configure(settings);
+        queue.Start();
+        Equal("turning it off releases them", 1u, queue.Current.AppId);
+        settings.StallHours = 6;
+        queue.Configure(settings);
+        Equal("other settings don't interrupt", 1u, queue.Current.AppId);
+        settings.HoldRefundable = true;
+        queue.Configure(settings);
+        Equal("turning it on stops a held game", (CardGame)null, queue.Current);
     }
 
     private static string ActiveIds(IdleQueue queue)

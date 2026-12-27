@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace CardIdler.Core
 {
@@ -13,7 +14,20 @@ namespace CardIdler.Core
         public List<uint> Excluded { get; set; } = new List<uint>();
         public bool TrayNoticeShown { get; set; }
 
-        /// <summary>Off by default: it takes many games past Steam's refund limit at once.</summary>
+        /// <summary>Games the user allowed although they are under the refund limit.</summary>
+        public List<uint> Allowed { get; set; } = new List<uint>();
+        public bool HoldRefundable { get; set; }
+        public bool KeepAwake { get; set; }
+
+        /// <summary>Hours without a drop before a game moves to the end of the list.</summary>
+        public double StallHours { get; set; } = 4;
+        public const double MinStallHours = 1, MaxStallHours = 24;
+
+        /// <summary>
+        /// Never saved, so it is off at every start: many accounts don't need it, and it takes
+        /// many games past Steam's refund limit at once.
+        /// </summary>
+        [JsonIgnore]
         public bool WarmUp { get; set; }
         public double WarmUpHours { get; set; } = 3;
         public int WarmUpGames { get; set; } = MaxGames - 2;
@@ -31,6 +45,8 @@ namespace CardIdler.Core
                 Preferences loaded = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path)) ?? new Preferences();
                 loaded.Order ??= new List<uint>();
                 loaded.Excluded ??= new List<uint>();
+                loaded.Allowed ??= new List<uint>();
+                loaded.StallHours = Math.Clamp(loaded.StallHours, MinStallHours, MaxStallHours);
                 loaded.WarmUpHours = Math.Clamp(loaded.WarmUpHours, MinHours, MaxHours);
                 loaded.WarmUpGames = Math.Clamp(loaded.WarmUpGames, 1, MaxGames);
                 return loaded;
@@ -57,6 +73,7 @@ namespace CardIdler.Core
             List<uint> listed = queue.Games.Select(g => g.AppId).ToList();
             Order = listed.Concat(Order.Except(listed)).ToList();
             Excluded = queue.Games.Where(queue.IsExcluded).Select(g => g.AppId).Concat(Excluded.Except(listed)).ToList();
+            Allowed = queue.Games.Where(queue.IsAllowed).Select(g => g.AppId).Concat(Allowed.Except(listed)).ToList();
         }
     }
 }

@@ -11,15 +11,23 @@ Written from scratch; it contains no code from Idle Master or Idle Master Extend
 2. Start Card Idler and sign in on the Steam page it shows, with the same account.
 3. Press **Start**. It checks drops every 10 minutes and moves on when a game is done.
 
-**Skip** leaves a game out until you press **Refresh**.
-Select a game to **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
+**Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
+Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
+To select several, use Ctrl+click, Shift+click or Ctrl+A.
 
-**Settings** has two options:
+**Settings**:
 
-- **Warm-up** (off by default) is for accounts that get no cards until a game has a few hours of playtime.
+- **Warm-up** (off each time the app starts) is for accounts that get no cards until a game has a few hours of playtime.
   It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
 - **Pause while I play** stops idling when you start a real Steam game and resumes after you close it.
   It can't detect you playing the same game that is being idled, so pause by hand for that one.
+
+- **Keep the PC awake** while idling. The screen can still turn off.
+- **Leave out games under 2 hours** protects possible refunds until you press **Allow** on a game. The app can't see
+  purchase dates, so it also leaves out older unplayed games.
+- **Move on** sends a game to the end of the list after a number of hours without a card.
+
+If Steam closes, restarts or signs out, the app waits and continues by itself.
 
 Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose **Exit**.
 It notifies you when a game is done or idling stops.

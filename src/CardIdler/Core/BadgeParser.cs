@@ -13,6 +13,9 @@ namespace CardIdler.Core
         public string Name { get; set; }
         public int DropsRemaining { get; set; }
         public double HoursPlayed { get; set; }
+
+        /// <summary>Hours idled alone since the last drop, or since the app started.</summary>
+        public double HoursWithoutDrop { get; set; }
     }
 
     /// <summary>Reads Steam community pages. Pages must be requested with l=english.</summary>
@@ -26,6 +29,7 @@ namespace CardIdler.Core
         private static readonly Regex Drops = new Regex(@"class=""progress_info_bold""[^>]*>\s*(No|[\d,]+)\s+card drops? remaining", Options);
         private static readonly Regex Hours = new Regex(@"([\d,]+(?:\.\d+)?)\s+hrs? on record", Options);
         private static readonly Regex PageLink = new Regex(@"[?&](?:amp;)?p=(\d+)", Options);
+        private static readonly Regex SignedOut = new Regex(@"g_steamID\s*=\s*false", Options);
         private static readonly Regex SteamId = new Regex(@"g_steamID\s*=\s*""(\d{17})""", Options);
 
         /// <summary>The signed-in account's SteamID64, or null when signed out.</summary>
@@ -33,6 +37,12 @@ namespace CardIdler.Core
         {
             Match match = SteamId.Match(html ?? "");
             return match.Success ? ulong.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : (ulong?)null;
+        }
+
+        /// <summary>True only when Steam clearly says nobody is signed in, not for error pages.</summary>
+        public static bool IsSignedOut(string html)
+        {
+            return SignedOut.IsMatch(html ?? "");
         }
 
         /// <summary>Games on a badges page that still have card drops.</summary>

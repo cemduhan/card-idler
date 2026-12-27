@@ -2,6 +2,19 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.0
+
+- Idling recovers by itself when Steam closes, restarts, signs out or stops responding.
+- Refresh no longer interrupts idling, and a failed refresh keeps the current list.
+- An expired Steam sign-in can be renewed without losing the list, with an hourly reminder until then.
+- A game with no cards for 4 hours (adjustable) moves to the end of the list.
+- "Idle next" puts games first in line.
+- Select several games with Ctrl, Shift or Ctrl+A.
+- New settings: keep the PC awake while idling, and leave out games under 2 hours until you allow them.
+- The status line shows the total number of card drops left.
+- Fixed: the list jumped back to the selected game every few seconds.
+- Warm-up is now off each time the app starts. Its hours and group size are still remembered.
+
 ## 0.3.0
 
 - Warm-up: build up hours for up to 32 games together before collecting cards one game at a time. Off by default.

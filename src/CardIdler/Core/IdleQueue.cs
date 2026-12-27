@@ -15,10 +15,15 @@ namespace CardIdler.Core
         private readonly List<CardGame> games = new List<CardGame>();
         private readonly HashSet<uint> skipped = new HashSet<uint>();
         private readonly HashSet<uint> excluded = new HashSet<uint>();
+        private readonly HashSet<uint> allowed = new HashSet<uint>();
         private List<CardGame> active = new List<CardGame>();
+        private bool holdRefundable;
         private bool warmUp;
         private double warmUpHours;
         private int warmUpGames;
+
+        /// <summary>Steam normally refuses refunds at this much playtime.</summary>
+        public const double RefundLimitHours = 2;
 
         public QueueState State { get; private set; }
         public bool IsWarmingUp { get; private set; }
@@ -41,6 +46,13 @@ namespace CardIdler.Core
         public bool IsActive(CardGame game) { return active.Contains(game); }
         public bool IsSkipped(CardGame game) { return skipped.Contains(game.AppId); }
         public bool IsExcluded(CardGame game) { return excluded.Contains(game.AppId); }
+        public bool IsAllowed(CardGame game) { return allowed.Contains(game.AppId); }
+
+        /// <summary>True for a game left out because it might still be refundable.</summary>
+        public bool IsHeld(CardGame game)
+        {
+            return holdRefundable && game.HoursPlayed < RefundLimitHours && !allowed.Contains(game.AppId);
+        }
 
         /// <summary>
         /// Replaces the list, clears skips and stops. Games in the saved order come first;
@@ -57,10 +69,47 @@ namespace CardIdler.Core
             skipped.Clear();
             excluded.Clear();
             excluded.UnionWith(preferences.Excluded);
+            allowed.Clear();
+            allowed.UnionWith(preferences.Allowed);
             active.Clear();
             IsWarmingUp = false;
             State = QueueState.Stopped;
             Configure(preferences);
+        }
+
+        /// <summary>
+        /// Takes in a fresh list without interrupting: the order, state and active games stay,
+        /// unless an active game has no drops left. Clears skips.
+        /// </summary>
+        public void Update(IEnumerable<CardGame> newGames, Preferences preferences)
+        {
+            List<CardGame> old = games.ToList();
+            List<uint> activeIds = active.Select(g => g.AppId).ToList();
+            QueueState state = State;
+            bool warming = IsWarmingUp;
+            var ordered = new Preferences
+            {
+                Order = old.Select(g => g.AppId).Concat(preferences.Order).Distinct().ToList(),
+                Excluded = preferences.Excluded,
+                Allowed = preferences.Allowed
+            };
+            Load(newGames, ordered);
+
+            foreach (CardGame game in games)
+            {
+                CardGame before = old.FirstOrDefault(g => g.AppId == game.AppId);
+                if (before == null) continue;
+                // Steam's page can lag behind the time counted here.
+                game.HoursPlayed = Math.Max(game.HoursPlayed, before.HoursPlayed);
+                if (game.DropsRemaining >= before.DropsRemaining) game.HoursWithoutDrop = before.HoursWithoutDrop;
+            }
+
+            Configure(preferences);
+            if (state == QueueState.Stopped) return;
+            active = activeIds.Select(id => games.FirstOrDefault(g => g.AppId == id)).Where(g => g != null).ToList();
+            IsWarmingUp = warming;
+            State = state;
+            Choose();
         }
 
         public void Clear() { Load(Enumerable.Empty<CardGame>(), new Preferences()); }
@@ -68,11 +117,14 @@ namespace CardIdler.Core
         /// <summary>Applies changed warm-up settings, choosing games again if started.</summary>
         public void Configure(Preferences preferences)
         {
+            bool warmUpChanged = warmUp != preferences.WarmUp || warmUpHours != preferences.WarmUpHours ||
+                                 warmUpGames != preferences.WarmUpGames;
+            holdRefundable = preferences.HoldRefundable;
             warmUp = preferences.WarmUp;
             warmUpHours = preferences.WarmUpHours;
             warmUpGames = preferences.WarmUpGames;
             if (State == QueueState.Stopped) return;
-            active.Clear();
+            if (warmUpChanged) active.Clear();
             Choose();
         }
 
@@ -99,9 +151,48 @@ namespace CardIdler.Core
         /// <summary>Excludes or re-includes a game. Excluding an active game replaces it.</summary>
         public void SetExcluded(CardGame game, bool exclude)
         {
-            if (exclude) excluded.Add(game.AppId);
-            else excluded.Remove(game.AppId);
-            if (exclude && active.Contains(game)) Choose();
+            if (exclude)
+            {
+                excluded.Add(game.AppId);
+                allowed.Remove(game.AppId);
+            }
+            else excluded.Remove(game.AppId);            if (exclude && active.Contains(game)) Choose();
+        }
+
+        /// <summary>Lets a held game be idled although it might still be refundable.</summary>
+        public void Allow(CardGame game) { allowed.Add(game.AppId); }
+
+        /// <summary>Puts games first in line in their current order, without interrupting active games.</summary>
+        public void MoveToTop(ICollection<CardGame> chosen)
+        {
+            List<CardGame> group = games.Where(chosen.Contains).ToList();
+            games.RemoveAll(group.Contains);
+            games.InsertRange(0, group);
+        }
+
+        /// <summary>Moves several games one place up (-1) or down (+1), keeping their order at the ends.</summary>
+        public void Move(ICollection<CardGame> chosen, int offset)
+        {
+            List<CardGame> group = games.Where(chosen.Contains).ToList();
+            if (offset > 0) group.Reverse();
+            for (int i = 0; i < group.Count; i++)
+            {
+                // Games already packed against the end stay there, so the group can't reshuffle itself.
+                int end = offset < 0 ? i : games.Count - 1 - i;
+                if (games.IndexOf(group[i]) != end) Move(group[i], offset);
+            }
+        }
+
+        /// <summary>Moves the single current game to the end of the list and picks the next one.</summary>
+        public void Postpone()
+        {
+            CardGame game = Current;
+            if (game == null) return;
+            game.HoursWithoutDrop = 0;
+            games.Remove(game);
+            games.Add(game);
+            active.Clear();
+            Choose();
         }
 
         /// <summary>Moves a game up (-1) or down (+1). Never interrupts active games.</summary>
@@ -119,6 +210,7 @@ namespace CardIdler.Core
         {
             CardGame game = games.FirstOrDefault(g => g.AppId == appId);
             if (game == null || drops == null) return;
+            if (drops.Value < game.DropsRemaining) game.HoursWithoutDrop = 0;
             game.DropsRemaining = drops.Value;
             if (drops.Value == 0 && active.Contains(game)) Choose();
         }
@@ -131,6 +223,7 @@ namespace CardIdler.Core
         {
             if (State != QueueState.Running) return false;
             foreach (CardGame game in active) game.HoursPlayed += elapsed.TotalHours;
+            if (Current != null) Current.HoursWithoutDrop += elapsed.TotalHours;
             if (!IsWarmingUp || active.All(IsCold)) return false;
             Choose();
             return true;
@@ -140,7 +233,7 @@ namespace CardIdler.Core
 
         private bool CanIdle(CardGame game)
         {
-            return game.DropsRemaining > 0 && !skipped.Contains(game.AppId) && !excluded.Contains(game.AppId);
+            return game.DropsRemaining > 0 && !skipped.Contains(game.AppId) && !excluded.Contains(game.AppId) && !IsHeld(game);
         }
 
         /// <summary>Keeps active games that still qualify and fills the free places.</summary>

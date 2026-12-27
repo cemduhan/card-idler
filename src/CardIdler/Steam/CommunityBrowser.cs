@@ -5,6 +5,9 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace CardIdler.Steam;
 
+/// <summary>Steam's website says the session has ended.</summary>
+public sealed class SignedOutException() : InvalidOperationException("Steam's website signed you out. Press Sign in again.");
+
 /// <summary>
 /// Reads Steam community pages through an embedded Edge browser. The session stays in the
 /// browser's own profile, which encrypts cookies for this Windows user. This program never
@@ -70,9 +73,10 @@ public sealed class CommunityBrowser(WebView2 view)
     private async Task<string> LoadSignedInAsync(string path)
     {
         string html = await LoadAsync(path);
-        return BadgeParser.GetSignedInSteamId(html) != null
-            ? html
-            : throw new InvalidOperationException("Steam did not return a signed-in page. Try again, or sign in again.");
+        if (BadgeParser.GetSignedInSteamId(html) != null) return html;
+        if (BadgeParser.IsSignedOut(html) || view.Source.AbsolutePath.StartsWith("/login", StringComparison.Ordinal))
+            throw new SignedOutException();
+        throw new InvalidOperationException("Steam's website returned an error page.");
     }
 
     private async Task<string> LoadAsync(string path)
