@@ -1,0 +1,51 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds the app and publishes it as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check that the tag matches the project version
+        run: |
+          $version = "$(dotnet msbuild src/CardIdler -getProperty:Version)".Trim()
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match project version $version."
+          }
+
+      - name: Test
+        run: dotnet run --project tests/CardIdler.Tests
+
+      - name: Publish one self-contained exe
+        run: >
+          dotnet publish src/CardIdler -c Release -r win-x64 --self-contained -o publish
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "CardIdler-$env:GITHUB_REF_NAME-win-x64.zip"
+          Compress-Archive publish/CardIdler.exe, README.md, LICENSE -DestinationPath $zip
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content "$zip.sha256"
+
+          # Use this version's changelog section as the release notes.
+          $version = [regex]::Escape($env:GITHUB_REF_NAME.TrimStart('v'))
+          $notes = [regex]::Match((Get-Content CHANGELOG.md -Raw), "(?ms)^## $version\s*?\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
+          if (-not $notes) { throw "CHANGELOG.md has no section for this version." }
+          Set-Content notes.md $notes
+
+          gh release create $env:GITHUB_REF_NAME $zip "$zip.sha256" --title "Card Idler $env:GITHUB_REF_NAME" --notes-file notes.md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
