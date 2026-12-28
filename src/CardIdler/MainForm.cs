@@ -17,11 +17,8 @@ public sealed class MainForm : Form
     private readonly TrayIcon tray;
 
     private readonly WebView2 view = new() { Dock = DockStyle.Fill, Visible = false };
-    private readonly ListView list = new()
-    {
-        Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false,
-        HeaderStyle = ColumnHeaderStyle.Nonclickable,
-    };
+    private readonly RowListView list = new() { Dock = DockStyle.Fill };
+    private readonly ContextMenuStrip rowMenu = new();
     private readonly Button accountButton = MakeButton("Sign in");
     private readonly Button refreshButton = MakeButton("Refresh");
     private readonly Button startButton = MakeButton("Start");
@@ -42,9 +39,6 @@ public sealed class MainForm : Form
     private bool signingIn;
     private bool busy = true;
     private bool exiting;
-    private bool updatingList;
-    private int dragAnchor = -1; // row where dragging over rows started
-    private HashSet<uint> dragBase = []; // rows to keep selected while dragging with Ctrl
     private bool scrollToSelection;
     private bool sessionExpired; // Steam's website signed us out; idling can carry on meanwhile
     private DateTime lastCheckAlert;
@@ -70,10 +64,11 @@ public sealed class MainForm : Form
         MinimumSize = new Size(560, 400);
         StartPosition = FormStartPosition.CenterScreen;
 
-        list.Columns.Add("Game", 540);
-        list.Columns.Add("Drops left", 90, HorizontalAlignment.Right);
-        list.Columns.Add("Hours", 80, HorizontalAlignment.Right);
-        list.Columns.Add("Status", 170);
+        list.AddColumn("Game", 180, 0.55);
+        list.AddColumn("Drops left", 90, 0.12, HorizontalAlignment.Right);
+        list.AddColumn("Hours", 80, 0.12, HorizontalAlignment.Right);
+        list.AddColumn("Status", 170, 0.21);
+        list.ContextMenuStrip = rowMenu;
 
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         toolbar.Controls.AddRange([startButton, skipButton, topButton, upButton, downButton, excludeButton, refreshButton, settingsButton, accountButton]);
@@ -88,16 +83,12 @@ public sealed class MainForm : Form
         topButton.Click += (_, _) => ReorderSelected(queue.MoveToTop);
         upButton.Click += (_, _) => ReorderSelected(games => queue.Move(games, -1));
         downButton.Click += (_, _) => ReorderSelected(games => queue.Move(games, 1));
-        excludeButton.Click += async (_, _) => await RunAsync(ToggleExcludedAsync);
+        excludeButton.Click += async (_, _) => await RunAsync(() => ChangeExcludedAsync(GetExcludeAction(SelectedGames)));
         refreshButton.Click += async (_, _) => await RunAsync(LoadGamesAsync);
         settingsButton.Click += async (_, _) => await ChangeSettingsAsync();
         accountButton.Click += async (_, _) => await RunAsync(AccountClickedAsync);
-        list.ItemDrag += OnRowDragStarted;
-        list.MouseMove += OnRowDragged;
-        list.MouseUp += (_, _) => dragAnchor = -1;
-        list.MouseCaptureChanged += (_, _) => { if (!list.Capture) dragAnchor = -1; };
-        list.KeyDown += OnListKeyDown;
-        list.SelectedIndexChanged += (_, _) => { if (!updatingList) UpdateButtons(); };
+        list.SelectionChanged += UpdateButtons;
+        rowMenu.Opening += OnRowMenuOpening;
         timer.Tick += async (_, _) => await OnTickAsync();
 
         // Shown fires only once, so reopening from the tray doesn't initialize again.
@@ -118,52 +109,6 @@ public sealed class MainForm : Form
     }
 
     private HashSet<uint> SelectedIds => list.SelectedItems.Cast<ListViewItem>().Select(i => (uint)i.Tag).ToHashSet();
-
-    // Windows' list only supports drag-selecting from empty space, so dragging over rows is done here.
-    private void OnRowDragStarted(object sender, ItemDragEventArgs e)
-    {
-        if (e.Button != MouseButtons.Left) return;
-        dragBase = ModifierKeys.HasFlag(Keys.Control) ? SelectedIds : [];
-        list.Capture = true;
-        dragAnchor = ((ListViewItem)e.Item).Index;
-    }
-
-    private void OnRowDragged(object sender, MouseEventArgs e)
-    {
-        if (dragAnchor < 0 || dragAnchor >= list.Items.Count) return;
-        int row = GetRowAt(e.Y);
-        int first = Math.Min(dragAnchor, row), last = Math.Max(dragAnchor, row);
-        updatingList = true;
-        for (int i = 0; i < list.Items.Count; i++)
-        {
-            ListViewItem item = list.Items[i];
-            bool select = (i >= first && i <= last) || dragBase.Contains((uint)item.Tag);
-            if (item.Selected != select) item.Selected = select;
-        }
-        updatingList = false;
-        list.EnsureVisible(row); // scrolls when dragging past the edge
-        UpdateButtons();
-    }
-
-    /// <summary>The row at a height in the list; one beyond the visible rows when past an edge.</summary>
-    private int GetRowAt(int y)
-    {
-        int top = list.TopItem?.Index ?? 0;
-        Rectangle bounds = list.Items[top].Bounds;
-        int row = top + (int)Math.Floor((y - bounds.Top) / (double)bounds.Height);
-        int lastVisible = top + (list.ClientSize.Height - bounds.Top) / bounds.Height;
-        return Math.Clamp(Math.Clamp(row, top - 1, lastVisible), 0, list.Items.Count - 1);
-    }
-
-    private void OnListKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.KeyData != (Keys.Control | Keys.A)) return;
-        updatingList = true;
-        foreach (ListViewItem item in list.Items) item.Selected = true;
-        updatingList = false;
-        UpdateButtons();
-        e.SuppressKeyPress = true;
-    }
 
     private static Button MakeButton(string text) => new() { Text = text, AutoSize = true, MinimumSize = new Size(90, 32) };
 
@@ -385,15 +330,39 @@ public sealed class MainForm : Form
         UpdateUi();
     }
 
-    private async Task ToggleExcludedAsync()
+    /// <summary>Fills the right-click menu with what applies to the selected games.</summary>
+    private void OnRowMenuOpening(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        rowMenu.Items.Clear();
+        List<CardGame> games = SelectedGames;
+        e.Cancel = busy || signingIn || games.Count == 0;
+        if (e.Cancel) return;
+
+        void Add(string text, int count, Func<Task> action)
+        {
+            if (count > 0) rowMenu.Items.Add(count > 1 ? $"{text} ({count})" : text, null, async (_, _) => await RunWhenFreeAsync(action));
+        }
+        Add("Exclude", games.Count(g => !queue.IsExcluded(g)), () => ChangeExcludedAsync("Exclude"));
+        Add("Include", games.Count(queue.IsExcluded), () => ChangeExcludedAsync("Include"));
+        Add("Allow", games.Count(g => queue.IsHeld(g) && !queue.IsExcluded(g)), () => ChangeExcludedAsync("Allow"));
+        rowMenu.Items.Add(new ToolStripSeparator());
+        rowMenu.Items.Add("Idle next", null, async (_, _) =>
+        {
+            while (busy && !IsDisposed) await Task.Delay(100);
+            if (!IsDisposed) ReorderSelected(queue.MoveToTop);
+        });
+        e.Cancel = false; // Windows Forms cancels by default when the menu started out empty
+    }
+
+    private async Task ChangeExcludedAsync(string action)
     {
         List<CardGame> games = SelectedGames;
         if (games.Count == 0) return;
-        string action = GetExcludeAction(games);
         bool wasActive = games.Any(queue.IsActive);
         foreach (CardGame game in games)
         {
-            if (action == "Allow") queue.Allow(game);
+            if (action == "Allow" && !queue.IsExcluded(game)) queue.Allow(game);
+            else if (action == "Allow") continue;
             else queue.SetExcluded(game, action == "Exclude");
         }
         preferences.UpdateFrom(queue);
@@ -704,8 +673,12 @@ public sealed class MainForm : Form
     private void UpdateList()
     {
         HashSet<uint> selectedIds = SelectedIds;
-        updatingList = true;
-        list.BeginUpdate();
+        list.UpdateRows(() => UpdateRows(selectedIds));
+        scrollToSelection = false;
+    }
+
+    private void UpdateRows(HashSet<uint> selectedIds)
+    {
         while (list.Items.Count > queue.Games.Count) list.Items.RemoveAt(list.Items.Count - 1);
         while (list.Items.Count < queue.Games.Count) list.Items.Add(new ListViewItem(["", "", "", ""]));
 
@@ -734,8 +707,5 @@ public sealed class MainForm : Form
             }
             if (select && scrollToSelection) item.EnsureVisible();
         }
-        list.EndUpdate();
-        updatingList = false;
-        scrollToSelection = false;
     }
 }

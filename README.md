@@ -13,7 +13,7 @@ Written from scratch; it contains no code from Idle Master or Idle Master Extend
 
 **Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
 Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
-To select several, use Ctrl+click, Shift+click or Ctrl+A.
+To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. Right-clicking shows the same choices.
 
 **Settings**:
 

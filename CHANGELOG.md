@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.2
+
+- Drag over games to select several, with or without Ctrl.
+- Right-click games to exclude, include, allow or idle them next.
+- Columns now fill the window when you resize it.
+
 ## 0.4.1
 
 - Fixed: drop checks, Steam recovery and pausing while you play stopped while the Settings window was open.
