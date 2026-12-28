@@ -1,43 +1,110 @@
 # Card Idler
 
-A small Windows app that idles your Steam games one at a time until their trading cards have dropped.
-Written from scratch; it contains no code from Idle Master or Idle Master Extended.
+Card Idler idles your Steam games one at a time until their trading cards have dropped. It is a free Windows app.
+It was written from scratch and has no code from Idle Master or Idle Master Extended.
 
-**[Download the latest version](https://github.com/cemduhan/card-idler/releases/latest)** (64-bit Windows)
+**[Download the latest version](https://github.com/cemduhan/card-idler/releases/latest)** (64-bit Windows).
+Windows may show a warning. [Is this safe?](#is-this-safe) explains why.
+
+![Card Idler's window with a list of games, card drops left, hours and status](docs/screenshot.png)
+
+*These games are made up.*
 
 ## Use
 
 1. Open Steam and sign in.
-2. Start Card Idler and sign in on the Steam page it shows, with the same account.
+2. Unzip the download, start Card Idler and sign in on the Steam page it shows, with the same account.
 3. Press **Start**. It checks drops every 10 minutes and moves on when a game is done.
+
+Your games are not opened or installed. If you close the window, the app keeps running in the tray.
+To quit, right-click the tray icon and choose **Exit**. You get a notification when a game is done or idling stops.
 
 **Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
 Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
-To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. Right-clicking shows the same choices.
-
-**Settings**:
-
-- **Warm-up** (off each time the app starts) is for accounts that get no cards until a game has a few hours of playtime.
-  It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
-- **Pause while I play** stops idling when you start a real Steam game and resumes after you close it.
-  It can't detect you playing the same game that is being idled, so pause by hand for that one.
-
-- **Keep the PC awake** while idling. The screen can still turn off.
-- **Leave out games under 2 hours** protects possible refunds until you press **Allow** on a game. The app can't see
-  purchase dates, so it also leaves out older unplayed games.
-- **Move on** sends a game to the end of the list after a number of hours without a card.
+To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games.
 
 If Steam closes, restarts or signs out, the app waits and continues by itself.
 
-Closing the window keeps the app running in the tray. To quit, right-click the tray icon and choose **Exit**.
-It notifies you when a game is done or idling stops.
+### Settings
 
-## Good to know
+- **Pause while I play** stops idling when you start a real Steam game and resumes after you close it.
+  It can't detect you playing the same game that is being idled, so pause by hand for that one.
+- **Keep the PC awake** while idling. The screen can still turn off. Nothing idles while the PC is asleep.
+- **Leave out games under 2 hours** protects possible refunds until you press **Allow** on a game. The app can't see
+  purchase dates, so it also leaves out older unplayed games.
+- **Move on** sends a game to the end of the list after a number of hours without a card.
+- **Warm-up** (off each time the app starts) is for accounts that get no cards until a game has a few hours of playtime.
+  It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
 
-- Idling adds playtime, which can make a game ineligible for a Steam refund.
-- Valve does not endorse idlers. Use it at your own risk, and pause it before playing online games.
-- Your Steam session is kept in an embedded Edge browser profile in `%LOCALAPPDATA%\CardIdler`.
-  The app never reads your password or cookies. **Sign out** deletes the cookies.
+## Is this safe?
+
+Be careful with any app that asks for your Steam login, including this one.
+
+### The Windows warning
+
+The exe isn't code-signed because a certificate costs money, so SmartScreen may say the publisher is unknown.
+If that bothers you, read the code and [build it yourself](#build).
+
+### What it reads
+
+- Steam's own web pages, in an embedded Edge browser that only opens Steam's sites. The app reads the pages to find
+  your games, hours and card drops. It also reads the sign-in page while you sign in, because that is how it knows you are done.
+- Steam's entries in the Windows registry, to see which account is signed in and which games are running.
+
+It never reads your password, Steam Guard codes or cookies. There are no analytics and nothing is sent to me.
+It doesn't trade, sell or buy anything, or unlock achievements.
+
+### What it stores
+
+Everything is in `%LOCALAPPDATA%\CardIdler` on your PC:
+
+- Your settings, and your order and excludes as Steam app numbers.
+- The embedded browser's profile, which keeps you signed in. **Sign out** deletes its cookies.
+
+The browser code is in [CommunityBrowser.cs](src/CardIdler/Steam/CommunityBrowser.cs) and the idling code is in
+[SteamClient.cs](src/CardIdler/Steam/SteamClient.cs).
+
+### Checking the download
+
+GitHub builds each release from this code and adds a SHA-256 checksum. Run this in PowerShell and compare the two.
+If they match, the download isn't damaged.
+
+    Get-FileHash CardIdler-*.zip
+
+## FAQ
+
+**Can my Steam account be banned for this?**
+I can't promise it won't be. Valve hasn't approved this app and can change its rules at any time.
+Read the [Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/) and use the app at your own risk.
+Pause it before you play online games.
+
+**Can my friends see it?**
+Yes. Steam thinks the game is running, so friends see you playing it unless you appear offline or your profile hides it.
+
+**Why is a game missing from the list?**
+Only games with card drops left are listed. A game drops about half of its card set, and free-to-play games usually drop
+cards only after you spend money in them. See [Steam's trading card FAQ](https://steamcommunity.com/tradingcards/faq).
+After buying a game, press **Refresh**.
+
+**Why no cards yet?**
+It can take a few hours. Some accounts get no cards until a game has a few hours of playtime. If yours is like that, try **Warm-up**.
+
+**Why only one game at a time?**
+If several games run at once, you get almost no cards. Running many together only adds hours.
+
+**Can it affect refunds?**
+Yes. Idling adds playtime, and Steam normally refuses refunds from 2 hours. Turn on **Leave out games under 2 hours**
+or exclude games you might return.
+
+**Does it work on a Mac, Linux or a server?**
+No. Use [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) for that. It also runs without the Steam client and handles several accounts.
+
+**How do I remove it?**
+Press **Sign out**, exit from the tray icon, then delete the app and the folder `%LOCALAPPDATA%\CardIdler`.
+
+**Where do I report a problem?**
+[Open an issue](https://github.com/cemduhan/card-idler/issues) and include the app's version and the text at the bottom of its window.
+Don't post your account name. I work on this in my spare time, so a reply can take a while.
 
 ## Build
 
@@ -51,9 +118,8 @@ Needs the .NET 10 SDK, 64-bit Windows and the WebView2 runtime (included in Wind
 1. Set `Version` in `src/CardIdler/CardIdler.csproj` and add a section for it to `CHANGELOG.md`.
 2. Commit, then push a matching tag, for example `v0.2.0`.
 
-GitHub Actions then tests the app and publishes a zip on the Releases page. The exe isn't code-signed,
-so Windows SmartScreen may warn about it. Each release includes a SHA-256 checksum.
+GitHub Actions then tests the app and publishes a zip with its checksum on the Releases page.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Not affiliated with Valve. Steam is a trademark of Valve Corporation.
