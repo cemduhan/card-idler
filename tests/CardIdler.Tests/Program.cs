@@ -85,6 +85,9 @@ internal static class Tests
         TestRefundHold();
         TestGroupMoves();
         TestPassOver();
+        TestDropHistory();
+        TestSwitchTo();
+        TestCountdown();
 
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures == 0 ? 0 : 1;
@@ -300,6 +303,89 @@ internal static class Tests
         queue.Start();
         queue.PassOver(1);
         Equal("the only game is tried again", "1 Running", queue.Current.AppId + " " + queue.State);
+    }
+
+    private static void TestSwitchTo()
+    {
+        IdleQueue queue = NewQueue();
+        queue.SwitchTo(queue.Games[2]);
+        Equal("switching starts when stopped", "3 Running", queue.Current.AppId + " " + queue.State);
+        queue.Pause();
+        queue.SwitchTo(queue.Games[1]);
+        Equal("and when paused", "2 Running", queue.Current.AppId + " " + queue.State);
+        Equal("order stays", "1,2,3", Ids(queue));
+        Equal("not to the current game", false, queue.CanSwitchTo(queue.Games[1]));
+        queue.UpdateDrops(2, 0);
+        Equal("then back to the list order", 1u, queue.Current.AppId);
+        queue.Skip(queue.Games[0]);
+        queue.SwitchTo(queue.Games[0]);
+        Equal("a skipped game can be chosen", "1 False", queue.Current.AppId + " " + queue.IsSkipped(queue.Games[0]));
+        queue.SetExcluded(queue.Games[2], true);
+        queue.SwitchTo(queue.Games[2]);
+        Equal("an excluded game can't", 1u, queue.Current.AppId);
+        queue.Update(new[] { Game(2, 1), Game(1, 2) }, new Preferences());
+        Equal("Refresh keeps the chosen game", 1u, queue.Current.AppId);
+
+        queue = new IdleQueue();
+        queue.Load(new[] { Game(1, 1, 0), Game(2, 1, 0), Game(3, 1, 0) }, new Preferences { WarmUp = true, WarmUpGames = 2 });
+        queue.Start();
+        queue.SwitchTo(queue.Games[1]);
+        Equal("leaves warm-up for one game", "2 False", ActiveIds(queue) + " " + queue.IsWarmingUp);
+        queue.AddPlaytime(TimeSpan.FromHours(1));
+        Equal("and stays on it", "2", ActiveIds(queue));
+        queue.UpdateDrops(2, 0);
+        Equal("then warm-up goes on", "1,3", ActiveIds(queue));
+    }
+
+    private static void TestCountdown()
+    {
+        Equal("countdown starts at the full time", "10 min", Countdown.Format(TimeSpan.FromSeconds(599.9)));
+        Equal("countdown goes to the nearest minute", "8 min", Countdown.Format(TimeSpan.FromSeconds(8 * 60 + 20)));
+        Equal("countdown at one minute", "1 min", Countdown.Format(TimeSpan.FromSeconds(60)));
+        Equal("countdown in the last minute", "less than a minute", Countdown.Format(TimeSpan.FromSeconds(59)));
+        Equal("countdown when overdue", "less than a minute", Countdown.Format(TimeSpan.FromMinutes(-5)));
+    }
+
+    private static void TestDropHistory()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "CardIdlerTests-" + Guid.NewGuid());
+        string log = Path.Combine(folder, "drops.jsonl");
+        var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(1));
+        try
+        {
+            var history = new DropHistory(folder);
+            history.Update(1, "A & B", 3, true, now);
+            history.Update(2, "C", 0, true, now);
+            Equal("first sight is not a drop", false, File.Exists(log));
+            Equal("finished games aren't followed", "1", string.Join(",", history.KnownGames));
+            history.AddIdleTime(1, TimeSpan.FromMinutes(12.34));
+            history.AddIdleTime(9, TimeSpan.FromMinutes(5));
+            history.Save();
+
+            history = new DropHistory(folder);
+            history.AddIdleTime(1, TimeSpan.FromMinutes(10));
+            history.Update(1, null, 1, true, now);
+            Equal("line with cards, idle time across restarts and known name",
+                "{\"Time\":\"2026-01-02T03:04:05+01:00\",\"AppId\":1,\"Name\":\"A & B\",\"Cards\":2,\"Left\":1,\"Minutes\":22.3,\"Timed\":true}\n", File.ReadAllText(log));
+
+            File.AppendAllText(log, "{\"cut off");
+            history.Update(1, "A & B", 5, true, now);
+            history.Update(1, "A & B", 4, false, now);
+            string[] lines = File.ReadAllLines(log);
+            Equal("more drops is not a line, and a cut-off line is left alone", 3, lines.Length);
+            Equal("idle time starts again after a drop", true, lines[2].Contains("\"Cards\":1,\"Left\":4,\"Minutes\":0,\"Timed\":false"));
+
+            history.ForgetAll();
+            history.Update(1, "A & B", 1, true, now);
+            Equal("forgotten counts start over", 3, File.ReadAllLines(log).Length);
+
+            File.WriteAllText(Path.Combine(folder, "counts.json"), "{ broken");
+            Equal("unreadable counts start over", 0, new DropHistory(folder).KnownGames.Count);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     private static void TestRefundHold()

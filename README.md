@@ -20,6 +20,7 @@ Your games are not opened or installed. If you close the window, the app keeps r
 To quit, right-click the tray icon and choose **Exit**. You get a notification when a game is done or idling stops.
 
 **Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
+**Idle now** switches to the selected game right away, and the game it replaces gets its turn again later.
 Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
 To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games.
 
@@ -59,6 +60,8 @@ It doesn't trade, sell or buy anything, or unlock achievements.
 Everything is in `%LOCALAPPDATA%\CardIdler` on your PC:
 
 - Your settings, and your order and excludes as Steam app numbers.
+- Your card drop history in `drops.jsonl`: time, game, number of cards and minutes idled. `counts.json` holds each game's
+  last known drops left. Neither file contains your account.
 - The embedded browser's profile, which keeps you signed in. **Sign out** deletes its cookies.
 
 The browser code is in [CommunityBrowser.cs](src/CardIdler/Steam/CommunityBrowser.cs) and the idling code is in

@@ -164,6 +164,25 @@ namespace CardIdler.Core
         /// <summary>Lets a held game be idled although it might still be refundable.</summary>
         public void Allow(CardGame game) { allowed.Add(game.AppId); }
 
+        public bool CanSwitchTo(CardGame game)
+        {
+            return game.DropsRemaining > 0 && !IsExcluded(game) && !IsHeld(game) && (IsWarmingUp || !active.Contains(game));
+        }
+
+        /// <summary>
+        /// Idles this game alone, right away, also when stopped or paused. The order stays, so the
+        /// game it replaces gets its turn again later.
+        /// </summary>
+        public void SwitchTo(CardGame game)
+        {
+            if (!CanSwitchTo(game)) return;
+            skipped.Remove(game.AppId);
+            passedOver.Remove(game.AppId);
+            active = new List<CardGame> { game };
+            IsWarmingUp = false;
+            State = QueueState.Running;
+        }
+
         /// <summary>Puts games first in line in their current order, without interrupting active games.</summary>
         public void MoveToTop(ICollection<CardGame> chosen)
         {

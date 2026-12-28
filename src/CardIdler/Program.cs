@@ -9,21 +9,29 @@ internal static class Program
     {
         if (args.Length == 3 && args[0] == "--idle") return IdleProcess.Run(args);
 
-        // A second launch just brings back the first one's window, which may be in the tray.
+        // A second launch brings back the first one's window, which may be in the tray, or replaces another version.
         using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, "CardIdler.Show", out bool isFirst);
-        if (!isFirst)
+        ApplicationConfiguration.Initialize();
+        if (!isFirst && !RunningCopy.OfferToReplace())
         {
             showRequest.Set();
             return 0;
         }
 
-        ApplicationConfiguration.Initialize();
+        using var exitRequest = new EventWaitHandle(false, EventResetMode.AutoReset, RunningCopy.ExitEvent);
         var form = new MainForm();
-        RegisteredWaitHandle wait = null;
-        form.HandleCreated += (_, _) => wait ??= ThreadPool.RegisterWaitForSingleObject(
-            showRequest, (_, _) => { if (form.IsHandleCreated) form.BeginInvoke(form.ShowFromTray); }, null, -1, false);
+        RegisteredWaitHandle showWait = null, exitWait = null;
+        form.HandleCreated += (_, _) =>
+        {
+            showWait ??= WhenSet(showRequest, form.ShowFromTray);
+            exitWait ??= WhenSet(exitRequest, form.ExitApp);
+        };
         Application.Run(form);
-        wait?.Unregister(null);
+        showWait?.Unregister(null);
+        exitWait?.Unregister(null);
         return 0;
+
+        RegisteredWaitHandle WhenSet(EventWaitHandle request, Action action) => ThreadPool.RegisterWaitForSingleObject(
+            request, (_, _) => { if (form.IsHandleCreated) form.BeginInvoke(action); }, null, -1, false);
     }
 }

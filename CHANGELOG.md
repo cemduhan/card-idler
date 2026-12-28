@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.3
+
+- "Idle now" switches to the selected game right away. The list order stays the same.
+- If a different version is still running, Card Idler says so and offers to switch.
+- The status text counts down to the next check instead of showing a clock time.
+- Card drops are now saved in a history file on your PC, ready for statistics in a later version.
+  Cards that dropped while the app was closed are added the next time it loads your games.
+
 ## 0.4.2
 
 - Drag over games to select several, with or without Ctrl.

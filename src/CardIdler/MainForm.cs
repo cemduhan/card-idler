@@ -7,12 +7,14 @@ namespace CardIdler;
 public sealed class MainForm : Form
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(10);
-    private static readonly string PreferencesPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CardIdler", "settings.json");
+    private static readonly string DataFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CardIdler");
+    private static readonly string PreferencesPath = Path.Combine(DataFolder, "settings.json");
 
     private readonly IdleQueue queue = new();
     private readonly IdleRunner runner = new();
     private readonly Preferences preferences = Preferences.Load(PreferencesPath);
+    private readonly DropHistory history = new(DataFolder);
     private readonly CommunityBrowser browser;
     private readonly TrayIcon tray;
 
@@ -23,6 +25,7 @@ public sealed class MainForm : Form
     private readonly Button refreshButton = MakeButton("Refresh");
     private readonly Button startButton = MakeButton("Start");
     private readonly Button skipButton = MakeButton("Skip");
+    private readonly Button nowButton = MakeButton("Idle now");
     private readonly Button topButton = MakeButton("Idle next");
     private readonly Button upButton = MakeButton("Move up");
     private readonly Button downButton = MakeButton("Move down");
@@ -50,6 +53,8 @@ public sealed class MainForm : Form
     private int startFailures;
     private int? steamProcessId;
     private DateTime nextCheck;
+    private Func<string> countdownText; // builds the status text that shows the time left
+    private string countdownShown;
     private DateTime lastTick;
     private string pausedForGame; // name of the real game that idling is waiting for
     private int quietTicks;
@@ -60,7 +65,7 @@ public sealed class MainForm : Form
         Text = "Card Idler " + Application.ProductVersion.Split('+')[0]; // drop the commit id
         Icon = TrayIcon.CreateImage();
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(960, 620);
+        ClientSize = new Size(1010, 620);
         MinimumSize = new Size(560, 400);
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -71,7 +76,7 @@ public sealed class MainForm : Form
         list.ContextMenuStrip = rowMenu;
 
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
-        toolbar.Controls.AddRange([startButton, skipButton, topButton, upButton, downButton, excludeButton, refreshButton, settingsButton, accountButton]);
+        toolbar.Controls.AddRange([startButton, skipButton, nowButton, topButton, upButton, downButton, excludeButton, refreshButton, settingsButton, accountButton]);
         Controls.AddRange([list, view, toolbar, status]);
 
         browser = new CommunityBrowser(view);
@@ -80,6 +85,7 @@ public sealed class MainForm : Form
 
         startButton.Click += async (_, _) => await RunAsync(StartOrPauseAsync);
         skipButton.Click += async (_, _) => await RunAsync(SkipAsync);
+        nowButton.Click += async (_, _) => await RunAsync(IdleNowAsync);
         topButton.Click += (_, _) => ReorderSelected(queue.MoveToTop);
         upButton.Click += (_, _) => ReorderSelected(games => queue.Move(games, -1));
         downButton.Click += (_, _) => ReorderSelected(games => queue.Move(games, 1));
@@ -94,7 +100,7 @@ public sealed class MainForm : Form
         // Shown fires only once, so reopening from the tray doesn't initialize again.
         Shown += async (_, _) => { busy = false; await RunAsync(InitializeAsync); };
         FormClosing += OnFormClosing;
-        FormClosed += (_, _) => { timer.Stop(); runner.Dispose(); tray.Dispose(); SleepBlocker.Set(false); };
+        FormClosed += (_, _) => { timer.Stop(); UpdateHistory(history.Save); runner.Dispose(); tray.Dispose(); SleepBlocker.Set(false); };
         UpdateUi();
     }
 
@@ -119,7 +125,7 @@ public sealed class MainForm : Form
         Activate();
     }
 
-    private void ExitApp()
+    public void ExitApp()
     {
         exiting = true;
         Close();
@@ -206,6 +212,7 @@ public sealed class MainForm : Form
             StopIdling();
             queue.Clear();
             browser.SignOut();
+            UpdateHistory(history.ForgetAll);
             account = null;
             status.Text = "Signed out.";
         }
@@ -233,6 +240,7 @@ public sealed class MainForm : Form
                 StopIdling();
                 queue.Clear();
             }
+            if (account != id) UpdateHistory(history.ForgetAll); // possibly someone else's games
             account = id;
             signingIn = false;
             UpdateUi();
@@ -254,12 +262,60 @@ public sealed class MainForm : Form
         }
         // Only touch the list once the new one has loaded completely.
         sessionExpired = false;
+        uint? watched = queue.State == QueueState.Running && retryAt == null ? queue.Current?.AppId : null;
         queue.Update(games, preferences);
+        UpdateHistory(() =>
+        {
+            foreach (CardGame game in games) history.Update(game.AppId, game.Name, game.DropsRemaining, game.AppId == watched, DateTimeOffset.Now);
+        });
         if (queue.State != QueueState.Stopped) await ApplyQueueAsync();
         else
         {
             runner.StopAll();
             status.Text = queue.Games.Count == 0 ? "No games with card drops left." : $"{queue.Games.Count} games, {DropsLeftText}.";
+        }
+        await CheckMissingGamesAsync(games, watched);
+    }
+
+    /// <summary>
+    /// The badge list leaves out finished games, so a followed game that is gone from it either dropped
+    /// its last cards or is no longer owned. Its own page tells which.
+    /// </summary>
+    private async Task CheckMissingGamesAsync(List<CardGame> games, uint? watched)
+    {
+        // An empty list may also be a page that could not be read; the next load tries again.
+        if (games.Count > 0)
+        {
+            foreach (uint appId in history.KnownGames.Except(games.Select(g => g.AppId)).Take(10))
+            {
+                try
+                {
+                    int? left = await browser.GetDropsRemainingAsync(appId);
+                    UpdateHistory(() =>
+                    {
+                        if (left == null) history.Forget(appId);
+                        else history.Update(appId, null, left.Value, appId == watched, DateTimeOffset.Now);
+                    });
+                }
+                catch (InvalidOperationException)
+                {
+                    break; // the website is having trouble; the next load tries again
+                }
+            }
+        }
+        UpdateHistory(history.Save);
+    }
+
+    private void UpdateHistory(Action change)
+    {
+        try
+        {
+            change();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Never worth interrupting idling for.
+            if (!IsDisposed) status.Text = "The drop history could not be saved: " + ex.Message;
         }
     }
 
@@ -287,6 +343,17 @@ public sealed class MainForm : Form
         List<CardGame> targets = SkipTargets;
         if (targets.Count == 0) return;
         foreach (CardGame game in targets) queue.Skip(game);
+        await ApplyQueueAsync();
+    }
+
+    private async Task IdleNowAsync()
+    {
+        List<CardGame> games = SelectedGames;
+        if (games.Count != 1 || !queue.CanSwitchTo(games[0])) return;
+        // Like resuming by hand: idle even though a game is open.
+        if (pausedForGame != null) playAnyway.UnionWith(GetGamesBeingPlayed().Select(g => g.AppId));
+        pausedForGame = null;
+        queue.SwitchTo(games[0]);
         await ApplyQueueAsync();
     }
 
@@ -346,6 +413,7 @@ public sealed class MainForm : Form
         Add("Include", games.Count(queue.IsExcluded), () => ChangeExcludedAsync("Include"));
         Add("Allow", games.Count(g => queue.IsHeld(g) && !queue.IsExcluded(g)), () => ChangeExcludedAsync("Allow"));
         rowMenu.Items.Add(new ToolStripSeparator());
+        Add("Idle now", games.Count == 1 && queue.CanSwitchTo(games[0]) ? 1 : 0, IdleNowAsync);
         rowMenu.Items.Add("Idle next", null, async (_, _) =>
         {
             while (busy && !IsDisposed) await Task.Delay(100);
@@ -440,7 +508,7 @@ public sealed class MainForm : Form
         runner.StopAll();
         outageStart ??= DateTime.Now;
         retryAt = DateTime.Now.AddMinutes(1);
-        status.Text = $"Waiting for Steam: {problem} Trying again at {retryAt:t}.";
+        ShowCountdown(() => $"Waiting for Steam: {problem} Trying again in {TimeUntil(retryAt)}.");
 
         // Steam often restarts to update; only speak up when it isn't sorting itself out.
         if (outageNotified || DateTime.Now - outageStart < TimeSpan.FromMinutes(5)) return;
@@ -504,12 +572,27 @@ public sealed class MainForm : Form
             status.Text = $"Warming up {queue.Active.Count} games to {preferences.WarmUpHours:0.#} hours each. " +
                           $"About {(int)left.TotalHours} h {left.Minutes} min left for this group.";
         }
-        else status.Text = $"Idling {queue.Current.Name}. Next check at {nextCheck:t}. {DropsLeftText}.";
+        else ShowCountdown(() => $"Idling {queue.Current?.Name}. Next check in {TimeUntil(nextCheck)}. {DropsLeftText}.");
+    }
+
+    private static string TimeUntil(DateTime? time) => Countdown.Format((time ?? DateTime.Now) - DateTime.Now);
+
+    private void ShowCountdown(Func<string> text)
+    {
+        countdownText = text;
+        status.Text = countdownShown = text();
+    }
+
+    /// <summary>Updates the time left, unless another message has taken its place.</summary>
+    private void UpdateCountdown()
+    {
+        if (countdownText != null && status.Text == countdownShown) ShowCountdown(countdownText);
     }
 
     private async Task OnTickAsync()
     {
         if (busy) return;
+        UpdateCountdown();
         if (pausedForGame != null)
         {
             await ResumeAfterPlayingAsync();
@@ -545,7 +628,9 @@ public sealed class MainForm : Form
         TimeSpan elapsed = DateTime.UtcNow - lastTick;
         lastTick = DateTime.UtcNow;
         bool wasWarmingUp = queue.IsWarmingUp;
-        bool changed = queue.AddPlaytime(elapsed < TimeSpan.FromSeconds(30) ? elapsed : TimeSpan.FromSeconds(30));
+        if (elapsed > TimeSpan.FromSeconds(30)) elapsed = TimeSpan.FromSeconds(30);
+        if (queue.Current != null) history.AddIdleTime(queue.Current.AppId, elapsed);
+        bool changed = queue.AddPlaytime(elapsed);
         if (changed)
         {
             if (wasWarmingUp && !queue.IsWarmingUp && queue.Current != null)
@@ -587,6 +672,11 @@ public sealed class MainForm : Form
             sessionExpired = false;
             lastCheckAlert = default;
             queue.UpdateDrops(game.AppId, drops);
+            UpdateHistory(() =>
+            {
+                history.Update(game.AppId, game.Name, drops.Value, true, DateTimeOffset.Now);
+                history.Save();
+            });
         }
 
         // Also when the count is unknown, so an expired sign-in can't leave one game idling forever.
@@ -596,7 +686,7 @@ public sealed class MainForm : Form
         {
             // A website hiccup shouldn't stop idling; keep going and retry at the next check.
             nextCheck = DateTime.Now + CheckInterval;
-            status.Text = $"Still idling {game.Name}, but {problem} Trying again at {nextCheck:t}.";
+            ShowCountdown(() => $"Still idling {game.Name}, but {problem} Trying again in {TimeUntil(nextCheck)}.");
             if (DateTime.Now - lastCheckAlert < TimeSpan.FromHours(1)) return; // remind hourly, not every check
             lastCheckAlert = DateTime.Now;
             tray.Notify(sessionExpired ? "Sign in to Steam again" : "Could not check card drops", problem, ToolTipIcon.Warning);
@@ -652,6 +742,7 @@ public sealed class MainForm : Form
         startButton.Enabled = ready && (queue.Active.Count > 0 || queue.HasWork);
         skipButton.Enabled = ready && SkipTargets.Count > 0;
         settingsButton.Enabled = !busy && !signingIn;
+        nowButton.Enabled = ready && selected.Count == 1 && queue.CanSwitchTo(selected[0]);
         topButton.Enabled = upButton.Enabled = ready && selected.Count > 0 && !atTop;
         downButton.Enabled = ready && selected.Count > 0 && !atBottom;
         excludeButton.Enabled = ready && selected.Count > 0;
