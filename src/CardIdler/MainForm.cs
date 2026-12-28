@@ -90,7 +90,7 @@ public sealed class MainForm : Form
         downButton.Click += (_, _) => ReorderSelected(games => queue.Move(games, 1));
         excludeButton.Click += async (_, _) => await RunAsync(ToggleExcludedAsync);
         refreshButton.Click += async (_, _) => await RunAsync(LoadGamesAsync);
-        settingsButton.Click += async (_, _) => await RunAsync(ChangeSettingsAsync);
+        settingsButton.Click += async (_, _) => await ChangeSettingsAsync();
         accountButton.Click += async (_, _) => await RunAsync(AccountClickedAsync);
         list.ItemDrag += OnRowDragStarted;
         list.MouseMove += OnRowDragged;
@@ -218,6 +218,13 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>Like RunAsync, but waits for the current action instead of giving up.</summary>
+    private async Task RunWhenFreeAsync(Func<Task> action)
+    {
+        while (busy && !IsDisposed) await Task.Delay(100);
+        if (!IsDisposed) await RunAsync(action);
+    }
+
     private void SavePreferences()
     {
         try
@@ -268,10 +275,12 @@ public sealed class MainForm : Form
 
     private async Task OnSignInPageLoadedAsync()
     {
-        if (!signingIn || busy) return;
+        if (!signingIn) return;
         status.Text = "Sign in on Steam's page: " + view.Source.Host;
-        await RunAsync(async () =>
+        // Idling carries on meanwhile, so a page can finish loading while something else is running.
+        await RunWhenFreeAsync(async () =>
         {
+            if (!signingIn) return;
             ulong? id = BadgeParser.GetSignedInSteamId(await browser.ReadCurrentPageAsync());
             if (id == null) return;
             if (account != null && account != id)
@@ -338,12 +347,16 @@ public sealed class MainForm : Form
 
     private async Task ChangeSettingsAsync()
     {
+        // Not inside RunAsync: that would stop drop checks and recovery for as long as the window is open.
         using var dialog = new SettingsForm(preferences);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        dialog.ApplyTo(preferences);
-        SavePreferences();
-        queue.Configure(preferences);
-        if (queue.State != QueueState.Stopped) await ApplyQueueAsync();
+        await RunWhenFreeAsync(async () =>
+        {
+            dialog.ApplyTo(preferences);
+            SavePreferences();
+            queue.Configure(preferences);
+            if (queue.State != QueueState.Stopped) await ApplyQueueAsync();
+        });
     }
 
     private void StopIdling()
@@ -422,20 +435,27 @@ public sealed class MainForm : Form
         try
         {
             steamProcessId = SteamClient.ProcessId;
-            uint[] appIds = queue.Active.Select(g => g.AppId).ToArray();
-            await runner.SetGamesAsync(appIds, new Progress<int>(count =>
+            List<uint> refused;
+            do
             {
-                if (busy && appIds.Length > 1) status.Text = $"Starting games: {count} of {appIds.Length}...";
-            }));
+                uint[] appIds = queue.Active.Select(g => g.AppId).ToArray();
+                refused = await runner.SetGamesAsync(appIds, new Progress<int>(count =>
+                {
+                    if (busy && appIds.Length > 1) status.Text = $"Starting games: {count} of {appIds.Length}...";
+                }));
+                foreach (uint appId in refused) queue.PassOver(appId); // others take their places
+            }
+            while (refused.Count > 0);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            // If one game keeps failing, let the others have a turn.
-            if (++startFailures % 3 == 0) queue.Postpone();
+            // If one game keeps failing, let the others have a turn. The user's order stays as it is.
+            if (++startFailures % 3 == 0 && ex is GameStartException failure) queue.PassOver(failure.AppId);
             WaitForSteam(ex.Message);
             return;
         }
         ClearOutage();
+        queue.ClearPassedOver();
         lastTick = DateTime.UtcNow;
         ScheduleCheck();
     }
@@ -568,7 +588,13 @@ public sealed class MainForm : Form
             ShowProgress();
             UpdateUi();
         }
-        else if (DateTime.Now >= nextCheck && !signingIn) await RunAsync(CheckDropsAsync);
+        else if (signingIn)
+        {
+            // The browser is showing the sign-in page, so drops can't be checked, but one game shouldn't idle forever.
+            if (IsStalled) await RunAsync(async () => await MoveOnIfStalledAsync());
+            else UpdateUi();
+        }
+        else if (DateTime.Now >= nextCheck) await RunAsync(CheckDropsAsync);
         else UpdateUi();
     }
 
@@ -595,18 +621,7 @@ public sealed class MainForm : Form
         }
 
         // Also when the count is unknown, so an expired sign-in can't leave one game idling forever.
-        if (queue.Current == game && game.HoursWithoutDrop >= preferences.StallHours)
-        {
-            queue.Postpone();
-            preferences.UpdateFrom(queue);
-            SavePreferences();
-            if (queue.Current != game)
-            {
-                tray.Notify($"No cards from {game.Name}", $"Nothing for {preferences.StallHours:0.#} hours, so it moved to the end of the list.");
-                await ApplyQueueAsync();
-                return;
-            }
-        }
+        if (await MoveOnIfStalledAsync()) return;
 
         if (drops == null)
         {
@@ -626,6 +641,22 @@ public sealed class MainForm : Form
         tray.Notify(game.Name + " is done", queue.IsWarmingUp ? "Next: warming up more games."
             : queue.Current == null ? "Nothing left to idle." : $"Next: {queue.Current.Name}.");
         await ApplyQueueAsync();
+    }
+
+    private bool IsStalled => queue.Current?.HoursWithoutDrop >= preferences.StallHours;
+
+    /// <summary>Moves the current game to the end when it hasn't dropped a card for too long. True if another game took over.</summary>
+    private async Task<bool> MoveOnIfStalledAsync()
+    {
+        if (!IsStalled) return false;
+        CardGame game = queue.Current;
+        queue.Postpone();
+        preferences.UpdateFrom(queue);
+        SavePreferences();
+        if (queue.Current == game) return false; // the only game left carries on
+        tray.Notify($"No cards from {game.Name}", $"Nothing for {preferences.StallHours:0.#} hours, so it moved to the end of the list.");
+        await ApplyQueueAsync();
+        return true;
     }
 
     private void UpdateUi()

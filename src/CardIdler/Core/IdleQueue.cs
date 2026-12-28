@@ -16,6 +16,7 @@ namespace CardIdler.Core
         private readonly HashSet<uint> skipped = new HashSet<uint>();
         private readonly HashSet<uint> excluded = new HashSet<uint>();
         private readonly HashSet<uint> allowed = new HashSet<uint>();
+        private readonly HashSet<uint> passedOver = new HashSet<uint>();
         private List<CardGame> active = new List<CardGame>();
         private bool holdRefundable;
         private bool warmUp;
@@ -71,6 +72,7 @@ namespace CardIdler.Core
             excluded.UnionWith(preferences.Excluded);
             allowed.Clear();
             allowed.UnionWith(preferences.Allowed);
+            passedOver.Clear();
             active.Clear();
             IsWarmingUp = false;
             State = QueueState.Stopped;
@@ -195,6 +197,19 @@ namespace CardIdler.Core
             Choose();
         }
 
+        /// <summary>
+        /// Gives other games a turn when this one won't start. Unlike Postpone it works in warm-up
+        /// and leaves the order alone. Once every game has been passed over, all get another try.
+        /// </summary>
+        public void PassOver(uint appId)
+        {
+            passedOver.Add(appId);
+            Choose();
+        }
+
+        /// <summary>Lets passed-over games be chosen again, without interrupting active ones.</summary>
+        public void ClearPassedOver() { passedOver.Clear(); }
+
         /// <summary>Moves a game up (-1) or down (+1). Never interrupts active games.</summary>
         public void Move(CardGame game, int offset)
         {
@@ -236,17 +251,25 @@ namespace CardIdler.Core
             return game.DropsRemaining > 0 && !skipped.Contains(game.AppId) && !excluded.Contains(game.AppId) && !IsHeld(game);
         }
 
+        private bool CanChoose(CardGame game) { return CanIdle(game) && !passedOver.Contains(game.AppId); }
+
         /// <summary>Keeps active games that still qualify and fills the free places.</summary>
         private void Choose()
         {
-            List<CardGame> keep = active.Where(CanIdle).ToList();
+            List<CardGame> keep = active.Where(CanChoose).ToList();
             if (IsWarmingUp || keep.Count == 0)
             {
                 List<CardGame> group = warmUp
-                    ? keep.Concat(games).Where(g => CanIdle(g) && IsCold(g)).Distinct().Take(warmUpGames).ToList()
+                    ? keep.Concat(games).Where(g => CanChoose(g) && IsCold(g)).Distinct().Take(warmUpGames).ToList()
                     : new List<CardGame>();
                 IsWarmingUp = group.Count > 0;
-                active = IsWarmingUp ? group : games.Where(CanIdle).Take(1).ToList();
+                active = IsWarmingUp ? group : games.Where(CanChoose).Take(1).ToList();
+            }
+            if (active.Count == 0 && passedOver.Count > 0)
+            {
+                passedOver.Clear();
+                Choose();
+                return;
             }
             if (active.Count == 0) State = QueueState.Stopped;
         }

@@ -122,6 +122,13 @@ public static unsafe class IdleProcess
     }
 }
 
+/// <summary>A game's idle process didn't start. Refused means Steam answered with an error, rather than not at all.</summary>
+public sealed class GameStartException(uint appId, string message, bool refused) : InvalidOperationException(message)
+{
+    public uint AppId => appId;
+    public bool Refused => refused;
+}
+
 /// <summary>Starts and stops idle processes, one per game, from the main window.</summary>
 public sealed class IdleRunner : IDisposable
 {
@@ -136,21 +143,32 @@ public sealed class IdleRunner : IDisposable
         (stopped.TryGetValue(appId, out DateTime at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(15));
 
     /// <summary>
-    /// Idles exactly these games, leaving ones already running alone.
-    /// Stops everything and throws a readable message if Steam refuses.
+    /// Idles exactly these games, leaving ones already running alone. Returns the games that were
+    /// refused although others are running. Otherwise a failure is taken to be Steam's: everything
+    /// stops and a readable message is thrown.
     /// </summary>
-    public async Task SetGamesAsync(IReadOnlyCollection<uint> appIds, IProgress<int> progress)
+    public async Task<List<uint>> SetGamesAsync(IReadOnlyCollection<uint> appIds, IProgress<int> progress)
     {
         foreach (uint appId in processes.Keys.Except(appIds).ToList()) Stop(appId);
         foreach (uint appId in processes.Where(p => p.Value.HasExited).Select(p => p.Key).ToList()) Stop(appId);
+        var refused = new List<uint>();
         try
         {
             // One after another, so Steam isn't hit with 30 connections at once.
             foreach (uint appId in appIds.Where(id => !processes.ContainsKey(id)).ToList())
             {
-                await StartAsync(appId);
+                try
+                {
+                    await StartAsync(appId);
+                }
+                catch (GameStartException ex) when (ex.Refused && processes.Any(p => p.Key != appId && !p.Value.HasExited) && SteamClient.ActiveSteamId != null)
+                {
+                    Stop(appId);
+                    refused.Add(appId);
+                }
                 progress.Report(processes.Count);
             }
+            return refused;
         }
         catch
         {
@@ -180,10 +198,10 @@ public sealed class IdleRunner : IDisposable
         }
         catch (TimeoutException)
         {
-            throw new InvalidOperationException("Steam did not respond.");
+            throw new GameStartException(appId, "Steam did not respond.", refused: false);
         }
         if (line != IdleProcess.Ready)
-            throw new InvalidOperationException(line ?? "The idle process closed unexpectedly.");
+            throw new GameStartException(appId, line ?? "The idle process closed unexpectedly.", refused: true);
     }
 
     private void Stop(uint appId)

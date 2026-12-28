@@ -84,6 +84,7 @@ internal static class Tests
         TestPostponeAndTop();
         TestRefundHold();
         TestGroupMoves();
+        TestPassOver();
 
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures == 0 ? 0 : 1;
@@ -265,6 +266,40 @@ internal static class Tests
         Equal("same at the bottom", "1,3,5,2,4", Ids(queue));
         queue.MoveToTop(chosen);
         Equal("group goes to the top in order", "2,4,1,3,5", Ids(queue));
+    }
+
+    private static void TestPassOver()
+    {
+        IdleQueue queue = NewQueue();
+        queue.Start();
+        queue.PassOver(1);
+        Equal("a game that won't start lets the next one try", "2 Running", queue.Current.AppId + " " + queue.State);
+        Equal("without changing the order", "1,2,3", Ids(queue));
+        queue.PassOver(2);
+        queue.PassOver(3);
+        Equal("after all failed, starts again at the top", "1 Running", queue.Current.AppId + " " + queue.State);
+        queue.PassOver(1);
+        queue.ClearPassedOver();
+        Equal("clearing doesn't interrupt", 2u, queue.Current.AppId);
+        queue.UpdateDrops(2, 0);
+        Equal("then the game gets another try", 1u, queue.Current.AppId);
+
+        var settings = new Preferences { WarmUp = true, WarmUpGames = 2 };
+        queue = new IdleQueue();
+        queue.Load(new[] { Game(1, 1, 0), Game(2, 1, 0), Game(3, 1, 0), Game(4, 1) }, settings);
+        queue.Start();
+        queue.PassOver(1);
+        Equal("one bad game doesn't block warm-up", "2,3", ActiveIds(queue));
+        queue.PassOver(2);
+        queue.PassOver(3);
+        Equal("no cold game left to try", "4", ActiveIds(queue));
+        Equal("so warm-up gives way", false, queue.IsWarmingUp);
+
+        queue = new IdleQueue();
+        queue.Load(new[] { Game(1, 1) }, new Preferences());
+        queue.Start();
+        queue.PassOver(1);
+        Equal("the only game is tried again", "1 Running", queue.Current.AppId + " " + queue.State);
     }
 
     private static void TestRefundHold()

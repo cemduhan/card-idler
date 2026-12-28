@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.1
+
+- Fixed: drop checks, Steam recovery and pausing while you play stopped while the Settings window was open.
+- Fixed: a game with no cards never moved on while a "Sign in again" page was open.
+- Fixed: the list order could change by itself when games kept failing to start.
+- Fixed: in warm-up, one game that would not start held up the whole group.
+
 ## 0.4.0
 
 - Idling recovers by itself when Steam closes, restarts, signs out or stops responding.
