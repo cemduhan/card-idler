@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.5.0
+
+- Statistics: cards left, cards today, in the last 7 days and in total, average time per card, and estimated time left.
+  The average and time left appear after 5 cards have been timed. Cards from before 0.4.3 weren't recorded.
+- Game icons in the list. They come from Steam's own files on your PC, so nothing is downloaded.
+
 ## 0.4.4
 
 - New setting: start with Windows, in the tray, and carry on idling where it stopped. Off by default.

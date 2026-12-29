@@ -48,6 +48,9 @@ namespace CardIdler.Core
 
         public bool HasWork { get { return games.Any(CanIdle); } }
 
+        /// <summary>Cards left in the games that will get a turn.</summary>
+        public int CardsToCollect { get { return games.Where(g => !IsExcluded(g) && !IsHeld(g)).Sum(g => g.DropsRemaining); } }
+
         /// <summary>Hours until every game in the current group is warmed up.</summary>
         public double WarmUpHoursLeft
         {

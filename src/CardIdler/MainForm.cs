@@ -35,6 +35,8 @@ public sealed class MainForm : Form
     private readonly ComboBox orderBox = new() { Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Order" };
     private readonly Label searchCount = new() { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = SystemColors.GrayText };
     private readonly FlowLayoutPanel filterBar = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 0, 6, 6) };
+    private readonly StatsBar statsBar = new();
+    private readonly GameIcons icons = new();
     private readonly Label status = new()
     {
         Dock = DockStyle.Bottom, AutoSize = false, Height = 36, Padding = new Padding(10, 0, 10, 0),
@@ -83,6 +85,9 @@ public sealed class MainForm : Form
         list.AddColumn("Hours", 80, 0.12, HorizontalAlignment.Right);
         list.AddColumn("Status", 170, 0.21);
         list.ContextMenuStrip = rowMenu;
+        list.SmallImageList = icons.Images;
+        HandleCreated += (_, _) => icons.SetDpi(DeviceDpi);
+        DpiChanged += (_, e) => { icons.SetDpi(e.DeviceDpiNew); UpdateList(); };
 
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         toolbar.Controls.AddRange([startButton, skipButton, nowButton, topButton, upButton, downButton, excludeButton, refreshButton, settingsButton, accountButton]);
@@ -90,7 +95,7 @@ public sealed class MainForm : Form
         orderBox.SelectedIndex = (int)preferences.Sort;
         var orderLabel = new Label { Text = "Order:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 0, 0) };
         filterBar.Controls.AddRange([orderLabel, orderBox, searchBox, searchCount]);
-        Controls.AddRange([list, view, filterBar, toolbar, status]);
+        Controls.AddRange([list, view, filterBar, toolbar, statsBar, status]);
 
         browser = new CommunityBrowser(view);
         tray = new TrayIcon(Icon, ShowFromTray,
@@ -115,7 +120,7 @@ public sealed class MainForm : Form
 
         Shown += async (_, _) => await StartUpAsync();
         FormClosing += OnFormClosing;
-        FormClosed += (_, _) => { timer.Stop(); UpdateHistory(history.Save); runner.Dispose(); tray.Dispose(); SleepBlocker.Set(false); };
+        FormClosed += (_, _) => { timer.Stop(); UpdateHistory(history.Save); runner.Dispose(); tray.Dispose(); icons.Dispose(); SleepBlocker.Set(false); };
         UpdateUi();
     }
 
@@ -843,7 +848,9 @@ public sealed class MainForm : Form
     private void UpdateUi()
     {
         view.Visible = signingIn;
-        list.Visible = filterBar.Visible = !signingIn;
+        list.Visible = filterBar.Visible = statsBar.Visible = !signingIn;
+        statsBar.Update(new DropStats(history.Records, history.WaitingMinutes, DateTimeOffset.Now),
+            queue.Games.Sum(g => g.DropsRemaining), queue.CardsToCollect);
         RememberIdling();
         UpdateList();
         UpdateButtons();
@@ -916,6 +923,8 @@ public sealed class MainForm : Form
 
             ListViewItem item = list.Items[i];
             item.Tag = game.AppId;
+            int icon = icons.GetIndex(game);
+            if (item.ImageIndex != icon) item.ImageIndex = icon;
             for (int c = 0; c < cells.Length; c++)
                 if (item.SubItems[c].Text != cells[c]) item.SubItems[c].Text = cells[c];
             item.ForeColor = queue.IsExcluded(game) || queue.IsHeld(game) ? SystemColors.GrayText : list.ForeColor;

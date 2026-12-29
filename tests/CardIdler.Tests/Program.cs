@@ -90,6 +90,9 @@ internal static class Tests
         TestCountdown();
         TestAutomaticOrder();
         TestGameSearch();
+        TestDropStats();
+        TestDropRecords();
+        TestIconFiles();
 
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures == 0 ? 0 : 1;
@@ -412,6 +415,98 @@ internal static class Tests
         Equal("accents don't matter", true, GameSearch.Matches("Pok\u00e9mon", "pokemon"));
         Equal("apostrophes don't matter", true, GameSearch.Matches("Sister\u2019s Secrecy", "sisters"));
         Equal("missing name", false, GameSearch.Matches(null, "a"));
+    }
+
+    private static DropRecord Drop(string time, int cards, double minutes, bool timed)
+    {
+        return new DropRecord { Time = DateTimeOffset.Parse(time), Cards = cards, Minutes = minutes, Timed = timed };
+    }
+
+    private static void TestDropStats()
+    {
+        DateTimeOffset now = DateTimeOffset.Parse("2026-12-29T01:00:00+02:00");
+        var records = new List<DropRecord>
+        {
+            Drop("2026-12-20T12:00:00+02:00", 1, 100, true),
+            Drop("2026-12-22T23:59:00+02:00", 1, 0, false), // eight days ago by date
+            Drop("2026-12-23T00:01:00+02:00", 2, 60, true),
+            Drop("2026-12-28T23:59:00+02:00", 1, 999, false),
+            Drop("2026-12-28T22:30:00+00:00", 3, 0, false) // already the 29th here
+        };
+        var stats = new DropStats(records, 40, now);
+        Equal("cards today, by local date", 3, stats.Today);
+        Equal("cards in the last 7 days", 6, stats.LastWeek);
+        Equal("cards in total", 8, stats.Total);
+        Equal("only watched drops are timed", 3, stats.TimedCards);
+        Equal("too few timed cards for an average", (double?)null, stats.MinutesPerCard);
+        Equal("recording since", records[0].Time, stats.Since.Value);
+
+        records.Add(Drop("2026-12-28T12:00:00+02:00", 2, 50, true));
+        stats = new DropStats(records, 40, now);
+        Equal("average counts time still waiting for a card", (double?)50, stats.MinutesPerCard);
+
+        stats = new DropStats(new List<DropRecord>(), 0, now);
+        Equal("nothing recorded", "0 0 0 False", stats.Today + " " + stats.LastWeek + " " + stats.Total + " " + stats.Since.HasValue);
+
+        Equal("minutes", "50 min", DropStats.FormatTime(50));
+        Equal("long minutes", "119 min", DropStats.FormatTime(119));
+        Equal("hours", "2 h", DropStats.FormatTime(120));
+        Equal("many hours", "47 h", DropStats.FormatTime(47 * 60));
+        Equal("days", "10 days", DropStats.FormatTime(302 * 50));
+    }
+
+    private static void TestDropRecords()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "CardIdlerTests-" + Guid.NewGuid());
+        try
+        {
+            DateTimeOffset now = DateTimeOffset.Parse("2026-12-29T12:00:00+00:00");
+            var history = new DropHistory(folder);
+            Equal("no records yet", 0, history.Records.Count);
+            history.Update(1, "A", 3, false, now);
+            history.Update(2, "B", 3, false, now);
+            history.AddIdleTime(1, TimeSpan.FromMinutes(30));
+            history.Update(1, "A", 2, true, now);
+            history.AddIdleTime(1, TimeSpan.FromMinutes(5));
+            history.AddIdleTime(2, TimeSpan.FromMinutes(7));
+            Equal("a drop is added to the records", "1 30", history.Records.Count + " " + history.Records[0].Minutes);
+            Equal("minutes waiting for a card", 12.0, Math.Round(history.WaitingMinutes, 3));
+            history.Save();
+            File.AppendAllText(Path.Combine(folder, "drops.jsonl"), "\n{ cut o\nnull\n{\"Cards\":2,\"AppId\":2}\n");
+            history = new DropHistory(folder);
+            Equal("records are read back, broken lines left out", "1,2", string.Join(",", history.Records.Select(r => r.Cards)));
+            Equal("waiting minutes are read back", 12.0, Math.Round(history.WaitingMinutes, 3));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    private static void TestIconFiles()
+    {
+        string steam = Path.Combine(Path.GetTempPath(), "CardIdlerTests-" + Guid.NewGuid());
+        string cache = Path.Combine(steam, "appcache", "librarycache");
+        try
+        {
+            Equal("no Steam folder", (string)null, IconFiles.Find(null, 10));
+            Equal("no cache folder", (string)null, IconFiles.Find(steam, 10));
+            string hash = new string('a', 40);
+            Directory.CreateDirectory(Path.Combine(cache, "10", hash));
+            File.WriteAllText(Path.Combine(cache, "10", "header.jpg"), "");
+            File.WriteAllText(Path.Combine(cache, "10", hash, "library_hero.jpg"), "");
+            Equal("other pictures aren't icons", (string)null, IconFiles.Find(steam, 10));
+            string icon = Path.Combine(cache, "10", hash + ".jpg");
+            File.WriteAllText(icon, "");
+            Equal("icon", icon, IconFiles.Find(steam, 10));
+            string old = Path.Combine(cache, "20_icon.jpg");
+            File.WriteAllText(old, "");
+            Equal("icon from an older Steam", old, IconFiles.Find(steam, 20));
+        }
+        finally
+        {
+            if (Directory.Exists(steam)) Directory.Delete(steam, true);
+        }
     }
 
     private static void TestCountdown()

@@ -57,6 +57,8 @@ public sealed class RowListView : ListView
     /// <summary>Changes rows or selection without raising SelectionChanged.</summary>
     public void UpdateRows(Action change)
     {
+        // With an image list, Windows Forms loses track of rows that were added before the list has a window.
+        if (!IsHandleCreated) CreateHandle();
         changingSelection = true;
         BeginUpdate();
         try

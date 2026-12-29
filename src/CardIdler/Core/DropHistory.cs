@@ -45,6 +45,7 @@ namespace CardIdler.Core
         private readonly string historyPath;
         private readonly string countsPath;
         private Dictionary<uint, Count> counts = new Dictionary<uint, Count>();
+        private readonly List<DropRecord> records = new List<DropRecord>();
 
         public DropHistory(string folder)
         {
@@ -60,7 +61,37 @@ namespace CardIdler.Core
             {
                 // Without counts, the next look at each game is simply a new starting point.
             }
+            ReadRecords();
         }
+
+        private void ReadRecords()
+        {
+            try
+            {
+                if (!File.Exists(historyPath)) return;
+                foreach (string line in File.ReadLines(historyPath))
+                {
+                    try
+                    {
+                        DropRecord record = string.IsNullOrWhiteSpace(line) ? null : JsonSerializer.Deserialize<DropRecord>(line);
+                        if (record != null) records.Add(record);
+                    }
+                    catch (JsonException)
+                    {
+                        // A crash can cut a line short; the others are still good.
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Statistics start from here; the file itself is left alone.
+            }
+        }
+
+        public IReadOnlyList<DropRecord> Records { get { return records; } }
+
+        /// <summary>Minutes that games have idled alone since their last card.</summary>
+        public double WaitingMinutes { get { return counts.Values.Sum(c => c.Minutes); } }
 
         /// <summary>Games that had drops left when last seen.</summary>
         public List<uint> KnownGames { get { return counts.Keys.ToList(); } }
@@ -134,6 +165,7 @@ namespace CardIdler.Core
                 file.Write(line, 0, line.Length);
                 file.WriteByte((byte)'\n');
             }
+            records.Add(record);
         }
     }
 }

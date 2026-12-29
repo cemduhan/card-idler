@@ -26,6 +26,9 @@ Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. Th
 can be changed by hand. The search box finds games by name (Ctrl+F).
 To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games.
 
+The numbers at the bottom show the cards left in all listed games and the cards recorded since version 0.4.3. The average time per card only uses cards that dropped while
+the app was watching one game, and appears after 5 of them. Time left assumes nonstop idling at that average.
+
 If Steam closes, restarts or signs out, the app waits and continues by itself.
 
 ### Settings
@@ -55,6 +58,7 @@ If that bothers you, read the code and [build it yourself](#build).
 - Steam's own web pages, in an embedded Edge browser that only opens Steam's sites. The app reads the pages to find
   your games, hours and card drops. It also reads the sign-in page while you sign in, because that is how it knows you are done.
 - Steam's entries in the Windows registry, to see which account is signed in and which games are running.
+- Small game icons that Steam has already saved in its own folder.
 
 It never reads your password, Steam Guard codes or cookies. There are no analytics and nothing is sent to me.
 It doesn't trade, sell or buy anything, or unlock achievements.
