@@ -7,12 +7,21 @@ using System.Text.Json.Serialization;
 
 namespace CardIdler.Core
 {
+    public enum GameOrder { Own, FewestDrops, MostHours }
+
     /// <summary>The user's saved choices. Contains app ids only, nothing about the account.</summary>
     public sealed class Preferences
     {
         public List<uint> Order { get; set; } = new List<uint>();
         public List<uint> Excluded { get; set; } = new List<uint>();
         public bool TrayNoticeShown { get; set; }
+
+        /// <summary>How the list is sorted. Order keeps the user's own order meanwhile.</summary>
+        public GameOrder Sort { get; set; }
+
+        /// <summary>Whether it was idling when last open, and which game (0 for none), to carry on after Windows starts.</summary>
+        public bool WasIdling { get; set; }
+        public uint LastGame { get; set; }
 
         /// <summary>Games the user allowed although they are under the refund limit.</summary>
         public List<uint> Allowed { get; set; } = new List<uint>();
@@ -46,6 +55,7 @@ namespace CardIdler.Core
                 loaded.Order ??= new List<uint>();
                 loaded.Excluded ??= new List<uint>();
                 loaded.Allowed ??= new List<uint>();
+                if (!Enum.IsDefined(loaded.Sort)) loaded.Sort = GameOrder.Own;
                 loaded.StallHours = Math.Clamp(loaded.StallHours, MinStallHours, MaxStallHours);
                 loaded.WarmUpHours = Math.Clamp(loaded.WarmUpHours, MinHours, MaxHours);
                 loaded.WarmUpGames = Math.Clamp(loaded.WarmUpGames, 1, MaxGames);
@@ -70,7 +80,7 @@ namespace CardIdler.Core
         /// <summary>Copies the queue's choices, keeping those for games not currently listed.</summary>
         public void UpdateFrom(IdleQueue queue)
         {
-            List<uint> listed = queue.Games.Select(g => g.AppId).ToList();
+            List<uint> listed = queue.OwnOrder;
             Order = listed.Concat(Order.Except(listed)).ToList();
             Excluded = queue.Games.Where(queue.IsExcluded).Select(g => g.AppId).Concat(Excluded.Except(listed)).ToList();
             Allowed = queue.Games.Where(queue.IsAllowed).Select(g => g.AppId).Concat(Allowed.Except(listed)).ToList();

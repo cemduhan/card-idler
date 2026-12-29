@@ -17,7 +17,10 @@ namespace CardIdler.Core
         private readonly HashSet<uint> excluded = new HashSet<uint>();
         private readonly HashSet<uint> allowed = new HashSet<uint>();
         private readonly HashSet<uint> passedOver = new HashSet<uint>();
+        private readonly List<uint> postponed = new List<uint>(); // oldest first
         private List<CardGame> active = new List<CardGame>();
+        private List<uint> ownOrder = new List<uint>(); // only kept while the list is sorted another way
+        private GameOrder sort;
         private bool holdRefundable;
         private bool warmUp;
         private double warmUpHours;
@@ -36,6 +39,13 @@ namespace CardIdler.Core
         public CardGame Current { get { return IsWarmingUp ? null : active.FirstOrDefault(); } }
 
         public IList<CardGame> Games { get { return games.AsReadOnly(); } }
+
+        /// <summary>The user's own order, also while the list is sorted another way.</summary>
+        public List<uint> OwnOrder
+        {
+            get { return sort == GameOrder.Own ? games.Select(g => g.AppId).ToList() : ownOrder.ToList(); }
+        }
+
         public bool HasWork { get { return games.Any(CanIdle); } }
 
         /// <summary>Hours until every game in the current group is warmed up.</summary>
@@ -76,6 +86,7 @@ namespace CardIdler.Core
             active.Clear();
             IsWarmingUp = false;
             State = QueueState.Stopped;
+            sort = GameOrder.Own; // the games are in that order now; Configure sorts them if needed
             Configure(preferences);
         }
 
@@ -91,7 +102,7 @@ namespace CardIdler.Core
             bool warming = IsWarmingUp;
             var ordered = new Preferences
             {
-                Order = old.Select(g => g.AppId).Concat(preferences.Order).Distinct().ToList(),
+                Order = OwnOrder.Concat(preferences.Order).Distinct().ToList(),
                 Excluded = preferences.Excluded,
                 Allowed = preferences.Allowed
             };
@@ -114,9 +125,13 @@ namespace CardIdler.Core
             Choose();
         }
 
-        public void Clear() { Load(Enumerable.Empty<CardGame>(), new Preferences()); }
+        public void Clear()
+        {
+            postponed.Clear();
+            Load(Enumerable.Empty<CardGame>(), new Preferences());
+        }
 
-        /// <summary>Applies changed warm-up settings, choosing games again if started.</summary>
+        /// <summary>Applies changed settings and sorting, choosing games again if started.</summary>
         public void Configure(Preferences preferences)
         {
             bool warmUpChanged = warmUp != preferences.WarmUp || warmUpHours != preferences.WarmUpHours ||
@@ -125,6 +140,13 @@ namespace CardIdler.Core
             warmUp = preferences.WarmUp;
             warmUpHours = preferences.WarmUpHours;
             warmUpGames = preferences.WarmUpGames;
+            if (sort != preferences.Sort)
+            {
+                ownOrder = OwnOrder;
+                sort = preferences.Sort;
+                if (sort == GameOrder.Own) SortBy(g => 0);
+            }
+            SortAutomatically();
             if (State == QueueState.Stopped) return;
             if (warmUpChanged) active.Clear();
             Choose();
@@ -158,7 +180,8 @@ namespace CardIdler.Core
                 excluded.Add(game.AppId);
                 allowed.Remove(game.AppId);
             }
-            else excluded.Remove(game.AppId);            if (exclude && active.Contains(game)) Choose();
+            else excluded.Remove(game.AppId);
+            if (exclude && active.Contains(game)) Choose();
         }
 
         /// <summary>Lets a held game be idled although it might still be refundable.</summary>
@@ -204,14 +227,40 @@ namespace CardIdler.Core
             }
         }
 
-        /// <summary>Moves the single current game to the end of the list and picks the next one.</summary>
+        /// <summary>Sorts again after a change that matters to an automatic order. Never interrupts active games.</summary>
+        private void SortAutomatically()
+        {
+            if (sort == GameOrder.FewestDrops) SortBy(g => g.DropsRemaining);
+            else if (sort == GameOrder.MostHours) SortBy(g => -g.HoursPlayed);
+        }
+
+        /// <summary>Sorts by a key, then by the user's own order.</summary>
+        private void SortBy(Func<CardGame, double> key)
+        {
+            bool automatic = sort != GameOrder.Own;
+            List<CardGame> sorted = games
+                .OrderBy(g => automatic && g.DropsRemaining == 0)
+                .ThenBy(g => automatic ? postponed.IndexOf(g.AppId) : 0) // -1, so first, when not postponed
+                .ThenBy(key)
+                .ThenBy(g => ownOrder.IndexOf(g.AppId)).ToList();
+            games.Clear();
+            games.AddRange(sorted);
+        }
+
+        /// <summary>Moves the single current game behind the others and picks the next one.</summary>
         public void Postpone()
         {
             CardGame game = Current;
             if (game == null) return;
             game.HoursWithoutDrop = 0;
-            games.Remove(game);
-            games.Add(game);
+            postponed.Remove(game.AppId);
+            postponed.Add(game.AppId);
+            if (sort == GameOrder.Own)
+            {
+                games.Remove(game);
+                games.Add(game);
+            }
+            SortAutomatically();
             active.Clear();
             Choose();
         }
@@ -244,8 +293,13 @@ namespace CardIdler.Core
         {
             CardGame game = games.FirstOrDefault(g => g.AppId == appId);
             if (game == null || drops == null) return;
-            if (drops.Value < game.DropsRemaining) game.HoursWithoutDrop = 0;
+            if (drops.Value < game.DropsRemaining)
+            {
+                game.HoursWithoutDrop = 0;
+                postponed.Remove(appId);
+            }
             game.DropsRemaining = drops.Value;
+            SortAutomatically();
             if (drops.Value == 0 && active.Contains(game)) Choose();
         }
 

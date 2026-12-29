@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.4
+
+- New setting: start with Windows, in the tray, and carry on idling where it stopped. Off by default.
+- The list can sort itself by fewest drops left or most hours played. Your own order is kept.
+- Search box to find games in the list (Ctrl+F).
+- If Steam's website can't be reached when the app starts, it now keeps trying.
+
 ## 0.4.3
 
 - "Idle now" switches to the selected game right away. The list order stays the same.

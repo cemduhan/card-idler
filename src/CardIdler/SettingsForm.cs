@@ -5,6 +5,7 @@ namespace CardIdler;
 public sealed class SettingsForm : Form
 {
     private readonly CheckBox pause = new() { Text = "Pause while I play a game, then resume", AutoSize = true };
+    private readonly CheckBox startup = new() { Text = "Start with Windows, in the tray, and carry on idling", AutoSize = true };
     private readonly CheckBox warmUp = new() { Text = "Warm up games before collecting cards (until the app closes)", AutoSize = true, Margin = new Padding(3, 16, 3, 3) };
     private readonly CheckBox awake = new() { Text = "Keep the PC awake while idling (the screen can still turn off)", AutoSize = true };
     private readonly CheckBox hold = new() { Text = "Leave out games under 2 hours until I allow them", AutoSize = true };
@@ -23,7 +24,9 @@ public sealed class SettingsForm : Form
         Minimum = 1, Maximum = Preferences.MaxGames, Width = 70, AccessibleName = "Games at once",
     };
 
-    public SettingsForm(Preferences preferences)
+    public bool StartWithWindows => startup.Checked;
+
+    public SettingsForm(Preferences preferences, bool startWithWindows)
     {
         Text = "Settings";
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -34,6 +37,7 @@ public sealed class SettingsForm : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = new Padding(12);
 
+        startup.Checked = startWithWindows;
         pause.Checked = preferences.PauseWhilePlaying;
         awake.Checked = preferences.KeepAwake;
         hold.Checked = preferences.HoldRefundable;
@@ -51,6 +55,8 @@ public sealed class SettingsForm : Form
 
         var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
         layout.Controls.AddRange([
+            startup,
+            MakeNote("Idling only carries on by itself if it was running when the app last closed."),
             pause,
             awake,
             hold,

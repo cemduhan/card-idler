@@ -22,12 +22,16 @@ To quit, right-click the tray icon and choose **Exit**. You get a notification w
 **Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
 **Idle now** switches to the selected game right away, and the game it replaces gets its turn again later.
 Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
+**Order** sorts the list by fewest drops left or most hours played. **My order** brings back your own order, and only that one
+can be changed by hand. The search box finds games by name (Ctrl+F).
 To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games.
 
 If Steam closes, restarts or signs out, the app waits and continues by itself.
 
 ### Settings
 
+- **Start with Windows** opens the app in the tray when you sign in to Windows. If it was idling when it last closed, it carries on
+  with the same game. If you start the app yourself, it waits until you press **Start**.
 - **Pause while I play** stops idling when you start a real Steam game and resumes after you close it.
   It can't detect you playing the same game that is being idled, so pause by hand for that one.
 - **Keep the PC awake** while idling. The screen can still turn off. Nothing idles while the PC is asleep.
@@ -59,10 +63,12 @@ It doesn't trade, sell or buy anything, or unlock achievements.
 
 Everything is in `%LOCALAPPDATA%\CardIdler` on your PC:
 
-- Your settings, and your order and excludes as Steam app numbers.
+- Your settings, whether it was idling, and your order, excludes and last idled game as Steam app numbers.
 - Your card drop history in `drops.jsonl`: time, game, number of cards and minutes idled. `counts.json` holds each game's
   last known drops left. Neither file contains your account.
 - The embedded browser's profile, which keeps you signed in. **Sign out** deletes its cookies.
+
+**Start with Windows** also adds one entry to your Windows startup apps, which you can see in Task Manager.
 
 The browser code is in [CommunityBrowser.cs](src/CardIdler/Steam/CommunityBrowser.cs) and the idling code is in
 [SteamClient.cs](src/CardIdler/Steam/SteamClient.cs).
@@ -103,7 +109,7 @@ or exclude games you might return.
 No. Use [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) for that. It also runs without the Steam client and handles several accounts.
 
 **How do I remove it?**
-Press **Sign out**, exit from the tray icon, then delete the app and the folder `%LOCALAPPDATA%\CardIdler`.
+Turn off **Start with Windows** in Settings, press **Sign out**, exit from the tray icon, then delete the app and the folder `%LOCALAPPDATA%\CardIdler`.
 
 **Where do I report a problem?**
 [Open an issue](https://github.com/cemduhan/card-idler/issues) and include the app's version and the text at the bottom of its window.

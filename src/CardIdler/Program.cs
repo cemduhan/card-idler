@@ -12,6 +12,8 @@ internal static class Program
         // A second launch brings back the first one's window, which may be in the tray, or replaces another version.
         using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, "CardIdler.Show", out bool isFirst);
         ApplicationConfiguration.Initialize();
+        bool startInTray = args.Contains(StartupEntry.TrayArgument);
+        if (!isFirst && startInTray) return 0; // Windows started it, so don't ask or show anything
         if (!isFirst && !RunningCopy.OfferToReplace())
         {
             showRequest.Set();
@@ -19,7 +21,15 @@ internal static class Program
         }
 
         using var exitRequest = new EventWaitHandle(false, EventResetMode.AutoReset, RunningCopy.ExitEvent);
-        var form = new MainForm();
+        try
+        {
+            StartupEntry.UpdatePath();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // It keeps starting the previous copy; Settings can still change it.
+        }
+        var form = new MainForm { StartInTray = startInTray };
         RegisteredWaitHandle showWait = null, exitWait = null;
         form.HandleCreated += (_, _) =>
         {

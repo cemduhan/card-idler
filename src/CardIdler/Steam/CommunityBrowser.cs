@@ -45,8 +45,18 @@ public sealed class CommunityBrowser(WebView2 view)
 
     public void SignOut() => view.CoreWebView2.CookieManager.DeleteAllCookies();
 
-    public async Task<ulong?> GetSignedInSteamIdAsync() =>
-        BadgeParser.GetSignedInSteamId(await LoadAsync("/my/badges/?l=english"));
+    /// <summary>The account signed in to Steam's website, or null when signed out.</summary>
+    public async Task<ulong?> GetSignedInSteamIdAsync()
+    {
+        try
+        {
+            return BadgeParser.GetSignedInSteamId(await LoadSignedInAsync("/my/badges/?l=english"));
+        }
+        catch (SignedOutException)
+        {
+            return null;
+        }
+    }
 
     public async Task<List<CardGame>> GetGamesAsync(IProgress<string> progress)
     {

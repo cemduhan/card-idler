@@ -88,6 +88,8 @@ internal static class Tests
         TestDropHistory();
         TestSwitchTo();
         TestCountdown();
+        TestAutomaticOrder();
+        TestGameSearch();
 
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures == 0 ? 0 : 1;
@@ -136,6 +138,7 @@ internal static class Tests
             Equal("order round trip", "5,6", string.Join(",", loaded.Order));
             Equal("exclude round trip", "7", string.Join(",", loaded.Excluded));
             Equal("flag round trip", true, loaded.TrayNoticeShown);
+            Equal("own order by default", GameOrder.Own, loaded.Sort);
             Equal("warm-up is off after a restart", false, loaded.WarmUp);
             Equal("warm-up size is remembered", 12, loaded.WarmUpGames);
             File.WriteAllText(path, "{\"Order\":[4],\"WarmUpGames\":500,\"WarmUpHours\":-1}");
@@ -144,6 +147,12 @@ internal static class Tests
             Equal("limits hours", 0.5, loaded.WarmUpHours);
             Equal("old file gets defaults", true, loaded.PauseWhilePlaying);
             Equal("warm-up is off by default", false, loaded.WarmUp);
+            new Preferences { Sort = GameOrder.MostHours, WasIdling = true, LastGame = 5 }.Save(path);
+            loaded = Preferences.Load(path);
+            Equal("sorting round trip", GameOrder.MostHours, loaded.Sort);
+            Equal("last game round trip", "True 5", loaded.WasIdling + " " + loaded.LastGame);
+            File.WriteAllText(path, "{\"Sort\":9}");
+            Equal("unknown sorting gives own order", GameOrder.Own, Preferences.Load(path).Sort);
             File.WriteAllText(path, "{ broken");
             Equal("broken file gives defaults", 0, Preferences.Load(path).Order.Count);
             Equal("broken file is kept", true, File.Exists(path + ".bad"));
@@ -335,6 +344,74 @@ internal static class Tests
         Equal("and stays on it", "2", ActiveIds(queue));
         queue.UpdateDrops(2, 0);
         Equal("then warm-up goes on", "1,3", ActiveIds(queue));
+    }
+
+    private static CardGame[] SortGames()
+    {
+        return new[]
+        {
+            new CardGame { AppId = 1, Name = "A", DropsRemaining = 3, HoursPlayed = 1 },
+            new CardGame { AppId = 2, Name = "B", DropsRemaining = 1, HoursPlayed = 5 },
+            new CardGame { AppId = 3, Name = "C", DropsRemaining = 3, HoursPlayed = 9 },
+            new CardGame { AppId = 4, Name = "D", DropsRemaining = 2, HoursPlayed = 5 }
+        };
+    }
+
+    private static void TestAutomaticOrder()
+    {
+        var settings = new Preferences { Order = { 3, 1, 4, 2 }, Sort = GameOrder.FewestDrops };
+        var queue = new IdleQueue();
+        queue.Load(SortGames(), settings);
+        Equal("fewest drops first, ties in own order", "2,4,3,1", Ids(queue));
+        settings.UpdateFrom(queue);
+        Equal("own order is kept", "3,1,4,2", string.Join(",", settings.Order));
+
+        queue.Start();
+        settings.Sort = GameOrder.MostHours;
+        queue.Configure(settings);
+        Equal("most hours first, ties in own order", "3,4,2,1", Ids(queue));
+        Equal("sorting doesn't interrupt", 2u, queue.Current.AppId);
+        settings.Sort = GameOrder.Own;
+        queue.Configure(settings);
+        Equal("back to own order", "3,1,4,2", Ids(queue));
+        queue.Move(queue.Games[3], -1);
+        settings.Sort = GameOrder.FewestDrops;
+        queue.Configure(settings);
+        settings.UpdateFrom(queue);
+        Equal("own order includes later moves", "3,1,2,4", string.Join(",", settings.Order));
+
+        queue.UpdateDrops(3, 1);
+        Equal("a drop sorts again", "3,2,4,1", Ids(queue));
+        queue.UpdateDrops(2, 0);
+        Equal("a finished game hands over to the first", 3u, queue.Current.AppId);
+        Equal("and goes last", "3,4,1,2", Ids(queue));
+
+        queue.Postpone();
+        Equal("a game without cards goes behind the others", "4,1,3,2", Ids(queue));
+        Equal("and the next one takes over", 4u, queue.Current.AppId);
+        CardGame[] fresh = SortGames();
+        fresh[2].DropsRemaining = 1;
+        queue.Update(fresh.Where(g => g.AppId != 2), settings);
+        Equal("it stays there after a refresh", "4,1,3", Ids(queue));
+        Equal("a refresh doesn't interrupt", 4u, queue.Current.AppId);
+        settings.UpdateFrom(queue);
+        Equal("own order survives all of it", "3,1,4,2", string.Join(",", settings.Order));
+        queue.Postpone();
+        queue.Postpone();
+        Equal("with all postponed, the first gets another turn", 3u, queue.Current.AppId);
+    }
+
+    private static void TestGameSearch()
+    {
+        Equal("part of a name", true, GameSearch.Matches("Escape From Duckov", "duck"));
+        Equal("no match", false, GameSearch.Matches("Escape From Duckov", "tank"));
+        Equal("empty search shows all", true, GameSearch.Matches("Mini Metro", "  "));
+        Equal("words in any order", true, GameSearch.Matches("Wall World 2", "2 wall"));
+        Equal("every word must match", false, GameSearch.Matches("Wall World", "wall 2"));
+        Equal("dots don't matter", true, GameSearch.Matches("Worms W.M.D", "wmd"));
+        Equal("accents don't matter", true, GameSearch.Matches("Pok\u00e9mon", "pokemon"));
+        Equal("apostrophes don't matter", true, GameSearch.Matches("Sister\u2019s Secrecy", "sisters"));
+        Equal("missing name", false, GameSearch.Matches(null, "a"));
     }
 
     private static void TestCountdown()
