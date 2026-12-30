@@ -33,12 +33,15 @@ jobs:
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:DebugType=none
 
+      - name: Collect the licenses of what the exe contains
+        run: ./tools/Write-Notices.ps1 THIRD-PARTY-NOTICES.txt
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $zip = "CardIdler-$env:GITHUB_REF_NAME-win-x64.zip"
-          Compress-Archive publish/CardIdler.exe, README.md, LICENSE -DestinationPath $zip
+          Compress-Archive publish/CardIdler.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.txt -DestinationPath $zip
           "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content "$zip.sha256"
 
           # Use this version's changelog section as the release notes.

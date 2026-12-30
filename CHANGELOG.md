@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.7.1
+
+- Settings has an About link with the version, the license and credits.
+- The download includes the licenses of the Microsoft components inside the exe.
+
 ## 0.7.0
 
 - New setting: show what your cards are worth, per game and in total, after Steam's fees. Off by default.

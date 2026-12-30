@@ -148,4 +148,6 @@ GitHub Actions then tests the app and publishes a zip with its checksum on the R
 
 ## License
 
-[MIT](LICENSE). Not affiliated with Valve. Steam is a trademark of Valve Corporation.
+[MIT](LICENSE). The exe also contains Microsoft's .NET and WebView2. Their licenses are in `THIRD-PARTY-NOTICES.txt` in the download.
+
+Not affiliated with Valve. Steam is a trademark of Valve Corporation.

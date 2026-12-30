@@ -61,6 +61,13 @@ public sealed class SettingsForm : Form
         AcceptButton = ok;
         CancelButton = cancel;
 
+        var about = new LinkLabel { Text = "About Card Idler", AutoSize = true, Margin = new Padding(16, 11, 3, 3) };
+        about.LinkClicked += (_, _) =>
+        {
+            using var window = new AboutForm();
+            window.ShowDialog(this);
+        };
+
         var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
         layout.Controls.AddRange([
             startup,
@@ -81,7 +88,7 @@ public sealed class SettingsForm : Form
             MakeNote("Some accounts get no cards from a game until it has a few hours of playtime. " +
                      "Warm-up builds those hours for many games together. It can take them past Steam's " +
                      "2-hour refund limit, so exclude any game you might return."),
-            MakeRow(null, ok, cancel),
+            MakeRow(null, ok, cancel, about),
         ]);
         Controls.Add(layout);
     }
