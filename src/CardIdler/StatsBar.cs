@@ -12,7 +12,7 @@ public sealed class StatsBar : TableLayoutPanel
     {
         Dock = DockStyle.Bottom;
         AutoSize = true;
-        Padding = new Padding(7, 6, 7, 0);
+        Padding = new Padding(7, 6, 7, 8);
         ColumnCount = tiles.Length;
         for (int i = 0; i < tiles.Length; i++)
         {

@@ -37,6 +37,7 @@ internal static class Tests
 
     private static int Main()
     {
+        IdlerTests.Run();
         List<CardGame> games = BadgeParser.ParseGames(BadgesPage);
         Equal("only games with drops", 2, games.Count);
         Equal("app id", 220u, games[0].AppId);
@@ -615,7 +616,7 @@ internal static class Tests
         return queue;
     }
 
-    private static void Equal<T>(string name, T expected, T actual)
+    internal static void Equal<T>(string name, T expected, T actual)
     {
         if (EqualityComparer<T>.Default.Equals(expected, actual)) return;
         failures++;

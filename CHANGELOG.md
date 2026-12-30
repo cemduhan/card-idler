@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.1
+
+- The text at the bottom no longer repeats what the window already shows. It only appears for progress, problems and hints.
+- The idling code is now separate from the window and has its own tests.
+
 ## 0.6.0
 
 - New panel above the list: the current game, its cards left and the time until the next check.

@@ -5,15 +5,12 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace CardIdler.Steam;
 
-/// <summary>Steam's website says the session has ended.</summary>
-public sealed class SignedOutException() : InvalidOperationException("Steam's website signed you out. Press Sign in again.");
-
 /// <summary>
 /// Reads Steam community pages through an embedded Edge browser. The session stays in the
 /// browser's own profile, which encrypts cookies for this Windows user. This program never
 /// reads the password or the cookies.
 /// </summary>
-public sealed class CommunityBrowser(WebView2 view)
+public sealed class CommunityBrowser(WebView2 view) : ICardSite
 {
     private const string Community = "https://steamcommunity.com";
     private readonly SemaphoreSlim gate = new(1, 1);

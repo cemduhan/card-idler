@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using CardIdler.Core;
 using Microsoft.Win32;
 
 namespace CardIdler.Steam;
@@ -122,31 +123,26 @@ public static unsafe class IdleProcess
     }
 }
 
-/// <summary>A game's idle process didn't start. Refused means Steam answered with an error, rather than not at all.</summary>
-public sealed class GameStartException(uint appId, string message, bool refused) : InvalidOperationException(message)
+/// <summary>The Steam client installed on this PC.</summary>
+public sealed class InstalledSteam : ISteam
 {
-    public uint AppId => appId;
-    public bool Refused => refused;
+    public int? ProcessId => SteamClient.ProcessId;
+    public ulong? ActiveSteamId => SteamClient.ActiveSteamId;
+    public List<(uint AppId, string Name)> GetRunningGames() => SteamClient.GetRunningGames();
 }
 
-/// <summary>Starts and stops idle processes, one per game, from the main window.</summary>
-public sealed class IdleRunner : IDisposable
+/// <summary>Idles each game in its own copy of this program.</summary>
+public sealed class IdleRunner : IIdleRunner
 {
     private readonly Dictionary<uint, Process> processes = [];
     private readonly Dictionary<uint, DateTime> stopped = [];
 
     public bool AllAlive => processes.Values.All(p => !p.HasExited);
 
-    /// <summary>True for games idled here, including ones Steam may still be closing.</summary>
     public bool IsOurs(uint appId) =>
         processes.ContainsKey(appId) ||
         (stopped.TryGetValue(appId, out DateTime at) && DateTime.UtcNow - at < TimeSpan.FromSeconds(15));
 
-    /// <summary>
-    /// Idles exactly these games, leaving ones already running alone. Returns the games that were
-    /// refused although others are running. Otherwise a failure is taken to be Steam's: everything
-    /// stops and a readable message is thrown.
-    /// </summary>
     public async Task<List<uint>> SetGamesAsync(IReadOnlyCollection<uint> appIds, IProgress<int> progress)
     {
         foreach (uint appId in processes.Keys.Except(appIds).ToList()) Stop(appId);

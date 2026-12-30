@@ -117,7 +117,7 @@ No. Use [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) for tha
 Turn off **Start with Windows** in Settings, press **Sign out**, exit from the tray icon, then delete the app and the folder `%LOCALAPPDATA%\CardIdler`.
 
 **Where do I report a problem?**
-[Open an issue](https://github.com/cemduhan/card-idler/issues) and include the app's version and the text at the bottom of its window.
+[Open an issue](https://github.com/cemduhan/card-idler/issues) and include the app's version and any message it shows above the numbers at the bottom.
 Don't post your account name. I work on this in my spare time, so a reply can take a while.
 
 ## Build
