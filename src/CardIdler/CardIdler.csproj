@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The window is Avalonia. Windows Forms is only used for the tray icon and message boxes. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
@@ -9,16 +10,27 @@
     <!-- 64-bit only: the idle process loads Steam's steamclient64.dll. -->
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Only a design tool would need to open a window without its model. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <!-- The only place the version is set. Release tags must match it. -->
-    <Version>0.8.0</Version>
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
   </ItemGroup>
-  <!-- The package also references its WPF control, which this WinForms app doesn't use. -->
-  <Target Name="RemoveWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+  <!-- Their names clash with Avalonia's. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <!-- Only the WebView2 package's core is used, not its WPF and Windows Forms controls. -->
+  <Target Name="RemoveWebView2Controls" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
-      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
     </ItemGroup>
   </Target>
 </Project>

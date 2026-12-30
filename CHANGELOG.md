@@ -2,6 +2,17 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.0
+
+- New look, with each game's picture in the list and the current game across the top. The pictures come from Steam's own folder on your PC.
+- New Stats page: cards per day for the last 14 days, the last 7 days in total and the latest cards.
+- The bottom row shows the time since the last card.
+- Drag a game by the dots at its left to change the order. This replaces the Move up and Move down buttons; Alt+Up and Alt+Down work too.
+- Settings are now a page in the window and are used right away. Sign out moved there.
+- New setting: closing the window can exit the app instead of leaving it in the tray.
+- Light or dark, following Windows unless you pick one.
+- Your sign-in, settings and history from earlier versions are kept.
+
 ## 0.8.0
 
 - Shows a link when there is a new version. It asks GitHub once a day, and you can turn that off in Settings.

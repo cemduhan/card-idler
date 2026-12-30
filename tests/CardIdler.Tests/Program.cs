@@ -203,6 +203,10 @@ internal static class Tests
             Equal("last game round trip", "True 5", loaded.WasIdling + " " + loaded.LastGame);
             File.WriteAllText(path, "{\"Sort\":9}");
             Equal("unknown sorting gives own order", GameOrder.Own, Preferences.Load(path).Sort);
+        File.WriteAllText(path, "{\"Theme\":9}");
+        Equal("unknown theme follows Windows", AppTheme.System, Preferences.Load(path).Theme);
+        new Preferences { Theme = AppTheme.Dark }.Save(path);
+        Equal("theme is remembered", AppTheme.Dark, Preferences.Load(path).Theme);
             File.WriteAllText(path, "{ broken");
             Equal("broken file gives defaults", 0, Preferences.Load(path).Order.Count);
             Equal("broken file is kept", true, File.Exists(path + ".bad"));
@@ -495,6 +499,16 @@ internal static class Tests
         stats = new DropStats(new List<DropRecord>(), 0, now);
         Equal("nothing recorded", "0 0 0 False", stats.Today + " " + stats.LastWeek + " " + stats.Total + " " + stats.Since.HasValue);
 
+        var perDay = new List<DropRecord>
+        {
+            new DropRecord { Time = new DateTimeOffset(2026, 3, 10, 23, 30, 0, TimeSpan.Zero), Cards = 2 }, // the 11th at UTC+1
+            new DropRecord { Time = new DateTimeOffset(2026, 3, 9, 12, 0, 0, TimeSpan.Zero), Cards = 1 },
+            new DropRecord { Time = new DateTimeOffset(2026, 3, 9, 13, 0, 0, TimeSpan.Zero), Cards = 1 },
+            new DropRecord { Time = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero), Cards = 5 }, // too old
+            new DropRecord { Time = new DateTimeOffset(2026, 3, 13, 12, 0, 0, TimeSpan.Zero), Cards = 7 } // the clock was wrong
+        };
+        Equal("cards per day, oldest first", "2,0,2,0",
+            string.Join(",", DropStats.CardsPerDay(perDay, 4, new DateTimeOffset(2026, 3, 12, 0, 10, 0, TimeSpan.FromHours(1)))));
         Equal("minutes", "50 min", DropStats.FormatTime(50));
         Equal("long minutes", "119 min", DropStats.FormatTime(119));
         Equal("hours", "2 h", DropStats.FormatTime(120));
@@ -549,6 +563,19 @@ internal static class Tests
             string old = Path.Combine(cache, "20_icon.jpg");
             File.WriteAllText(old, "");
             Equal("icon from an older Steam", old, IconFiles.Find(steam, 20));
+
+            Equal("no large picture", (string)null, IconFiles.FindPicture(steam, 30, "header.jpg"));
+            string game = Path.Combine(steam, "appcache", "librarycache", "30"), newer = Path.Combine(game, "abc");
+            Directory.CreateDirectory(newer);
+            string second = Path.Combine(game, "library_header.jpg"), first = Path.Combine(game, "header.jpg"), inside = Path.Combine(newer, "header.jpg");
+            File.WriteAllText(second, "");
+            Equal("another name", second, IconFiles.FindPicture(steam, 30, "header.jpg", "library_header.jpg"));
+            File.WriteAllText(first, "");
+            Equal("the first name wins", first, IconFiles.FindPicture(steam, 30, "header.jpg", "library_header.jpg"));
+            File.WriteAllText(inside, "");
+            File.SetLastWriteTimeUtc(first, DateTime.UtcNow.AddDays(-1));
+            Equal("the newest of the same name", inside, IconFiles.FindPicture(steam, 30, "header.jpg"));
+            Equal("no Steam folder, no picture", (string)null, IconFiles.FindPicture(null, 30, "header.jpg"));
         }
         finally
         {

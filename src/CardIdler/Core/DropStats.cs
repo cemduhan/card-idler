@@ -42,6 +42,18 @@ namespace CardIdler.Core
             if (TimedCards >= EnoughTimedCards) MinutesPerCard = timedMinutes / TimedCards;
         }
 
+        /// <summary>Cards on each of the last days, oldest first. The last one is today.</summary>
+        public static int[] CardsPerDay(IEnumerable<DropRecord> records, int days, DateTimeOffset now)
+        {
+            var cards = new int[days];
+            foreach (DropRecord record in records)
+            {
+                int daysAgo = (now.Date - record.Time.ToOffset(now.Offset).Date).Days;
+                if (daysAgo >= 0 && daysAgo < days) cards[days - 1 - daysAgo] += record.Cards;
+            }
+            return cards;
+        }
+
         public static string FormatTime(double minutes)
         {
             if (minutes < 2 * 60) return $"{minutes:0} min";

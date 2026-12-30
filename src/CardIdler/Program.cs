@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using Avalonia;
+using Avalonia.Threading;
 using CardIdler.Steam;
 
 namespace CardIdler;
@@ -7,8 +10,14 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Up to 32 of these run at once, so they shouldn't load anything of the window.
         if (args.Length == 3 && args[0] == "--idle") return IdleProcess.Run(args);
+        return RunWindow(args);
+    }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunWindow(string[] args)
+    {
         // A second launch brings back the first one's window, which may be in the tray, or replaces another version.
         using var showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, "CardIdler.Show", out bool isFirst);
         ApplicationConfiguration.Initialize();
@@ -29,19 +38,20 @@ internal static class Program
         {
             // It keeps starting the previous copy; Settings can still change it.
         }
-        var form = new MainForm { StartInTray = startInTray };
+
         RegisteredWaitHandle showWait = null, exitWait = null;
-        form.HandleCreated += (_, _) =>
+        App.StartInTray = startInTray;
+        App.Started = app =>
         {
-            showWait ??= WhenSet(showRequest, form.ShowFromTray);
-            exitWait ??= WhenSet(exitRequest, form.ExitApp);
+            showWait = WhenSet(showRequest, app.ShowWindow);
+            exitWait = WhenSet(exitRequest, app.ExitApp);
         };
-        Application.Run(form);
+        int code = AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
         showWait?.Unregister(null);
         exitWait?.Unregister(null);
-        return 0;
+        return code;
 
-        RegisteredWaitHandle WhenSet(EventWaitHandle request, Action action) => ThreadPool.RegisterWaitForSingleObject(
-            request, (_, _) => { if (form.IsHandleCreated) form.BeginInvoke(action); }, null, -1, false);
+        static RegisteredWaitHandle WhenSet(EventWaitHandle request, Action action) =>
+            ThreadPool.RegisterWaitForSingleObject(request, (_, _) => Dispatcher.UIThread.Post(action), null, -1, false);
     }
 }

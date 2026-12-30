@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CardIdler.AboutWindow"
+        Title="About" Width="440" SizeToContent="Height" CanResize="False" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
+  <Window.Styles>
+    <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Margin" Value="0,8,0,0" /></Style>
+    <Style Selector="HyperlinkButton"><Setter Property="Padding" Value="0,3" /></Style>
+    <Style Selector="HyperlinkButton TextBlock"><Setter Property="Margin" Value="0" /></Style>
+  </Window.Styles>
+  <!-- The addresses are in Tag. -->
+  <StackPanel x:Name="Contents" Margin="20,12,20,20">
+    <TextBlock x:Name="NameText" FontSize="19" FontWeight="SemiBold" />
+    <HyperlinkButton Content="Made by Cem Karagoz" Tag="https://github.com/cemduhan" Click="OnLink" />
+    <TextBlock Text="Free and open source, under the MIT License." />
+    <HyperlinkButton Content="Card Idler on GitHub" Tag="https://github.com/cemduhan/card-idler" Click="OnLink" />
+    <TextBlock Text="Card values, if you turn them on:" />
+    <HyperlinkButton Content="Card prices from Steam Card Exchange" Tag="https://www.steamcardexchange.net" Click="OnLink" />
+    <HyperlinkButton Content="Rates by Exchange Rate API" Tag="https://www.exchangerate-api.com" Click="OnLink" />
+    <TextBlock Text="Contains Microsoft's .NET and WebView2, Avalonia and Skia. Their licenses are in THIRD-PARTY-NOTICES.txt, in the app's download." />
+    <TextBlock Text="Not affiliated with Valve. Steam is a trademark of Valve Corporation." />
+    <Button Content="Close" IsCancel="True" IsDefault="True" Margin="0,16,0,0" Click="OnClose" />
+  </StackPanel>
+</Window>

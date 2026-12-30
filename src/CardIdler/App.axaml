@@ -1,0 +1,42 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CardIdler.App"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Page" Color="#F4F5F7" />
+          <SolidColorBrush x:Key="Row" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RowHover" Color="#EDF1F8" />
+          <SolidColorBrush x:Key="RowSelected" Color="#D9E5FD" />
+          <SolidColorBrush x:Key="Line" Color="#DDE0E6" />
+          <SolidColorBrush x:Key="Ink" Color="#1A1D23" />
+          <SolidColorBrush x:Key="Muted" Color="#5D6573" />
+          <SolidColorBrush x:Key="Accent" Color="#2563EB" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Page" Color="#16181D" />
+          <SolidColorBrush x:Key="Row" Color="#1E2128" />
+          <SolidColorBrush x:Key="RowHover" Color="#272B34" />
+          <SolidColorBrush x:Key="RowSelected" Color="#24385F" />
+          <SolidColorBrush x:Key="Line" Color="#2D313B" />
+          <SolidColorBrush x:Key="Ink" Color="#ECEEF2" />
+          <SolidColorBrush x:Key="Muted" Color="#9BA3B1" />
+          <SolidColorBrush x:Key="Accent" Color="#7AA5FF" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#2563EB" />
+        <ColorPaletteResources x:Key="Dark" Accent="#3B76F0" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="TextBlock.caption"><Setter Property="FontSize" Value="12" /><Setter Property="Foreground" Value="{DynamicResource Muted}" /></Style>
+    <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  </Application.Styles>
+</Application>

@@ -1,0 +1,146 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:CardIdler"
+        x:Class="CardIdler.MainWindow" x:DataType="c:MainModel"
+        Title="Card Idler" Width="1010" Height="720" MinWidth="620" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}">
+  <Window.Styles>
+    <Style Selector="StackPanel.tile"><Setter Property="Background" Value="Transparent" /><Setter Property="Margin" Value="0,0,8,0" /></Style>
+    <Style Selector="StackPanel.tile > TextBlock.number"><Setter Property="FontSize" Value="19" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="StackPanel.tile > TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+    <Style Selector="Button.onPicture">
+      <Setter Property="Foreground" Value="White" /><Setter Property="Background" Value="#66000000" />
+      <Setter Property="BorderBrush" Value="#80FFFFFF" /><Setter Property="MinWidth" Value="88" /><Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.onPicture:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#A6000000" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.onPicture:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#D9000000" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.onPicture:disabled /template/ ContentPresenter"><Setter Property="Background" Value="#40000000" /><Setter Property="Foreground" Value="#80FFFFFF" /><Setter Property="BorderBrush" Value="#40FFFFFF" /></Style>
+    <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0" /></Style>
+    <Style Selector="ListBoxItem /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Row}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RowHover}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RowSelected}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource RowSelected}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" /></Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <!-- The game being idled -->
+    <Panel DockPanel.Dock="Top" Height="{Binding BannerHeight}" Background="#1D2A3F">
+      <Image Source="{Binding BannerPicture}" IsVisible="{Binding HasBannerPicture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality"
+             HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <Border IsVisible="{Binding HasBannerPicture}">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#D9000000" /><GradientStop Offset="0.55" Color="#99000000" /><GradientStop Offset="1" Color="#99000000" />
+          </LinearGradientBrush>
+        </Border.Background>
+      </Border>
+      <Grid ColumnDefinitions="*,Auto" Margin="20,12">
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding BannerState}" Foreground="#E6FFFFFF" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding BannerState, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding BannerTitle}" Foreground="White" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding BannerTitle}" />
+          <TextBlock Text="{Binding BannerDetails}" Foreground="#E6FFFFFF" TextTrimming="CharacterEllipsis" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0" IsVisible="{Binding !SigningIn}">
+            <Button x:Name="StartButton" Classes="onPicture" Content="{Binding StartText}" IsVisible="{Binding ShowIdleButtons}" IsEnabled="{Binding CanStart}" Click="OnStart" />
+            <Button x:Name="SkipButton" Classes="onPicture" Content="Skip" IsVisible="{Binding ShowIdleButtons}" IsEnabled="{Binding CanSkip}" Click="OnSkip"
+                    ToolTip.Tip="Leaves this game out until you press Refresh" />
+            <Button x:Name="SignInButton" Classes="onPicture" Content="{Binding SignInText}" IsVisible="{Binding ShowSignInButton}" IsEnabled="{Binding CanUseAccount}" Click="OnSignIn" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" IsVisible="{Binding HasTimeLeft}" Margin="16,0,0,0">
+          <TextBlock Text="{Binding TimeLeft}" Foreground="White" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Right" />
+          <TextBlock Text="{Binding TimeCaption}" Foreground="#E6FFFFFF" HorizontalAlignment="Right" />
+        </StackPanel>
+        <Button x:Name="CancelButton" Grid.Column="1" Classes="onPicture" Content="Cancel" IsVisible="{Binding SigningIn}" IsEnabled="{Binding CanUseAccount}"
+                VerticalAlignment="Center" Margin="16,0,0,0" Click="OnSignIn" />
+      </Grid>
+    </Panel>
+
+    <!-- The numbers -->
+    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,10" IsVisible="{Binding ShowNumbers}">
+      <UniformGrid Rows="1">
+        <StackPanel Classes="tile" ToolTip.Tip="{Binding CardsLeftHint}"><TextBlock Classes="number" Text="{Binding CardsLeft}" /><TextBlock Classes="caption" Text="Cards left" /></StackPanel>
+        <StackPanel Classes="tile"><TextBlock Classes="number" Text="{Binding CardsToday}" /><TextBlock Classes="caption" Text="Today" /></StackPanel>
+        <StackPanel Classes="tile" ToolTip.Tip="{Binding LastCardHint}"><TextBlock Classes="number" Text="{Binding SinceLastCard}" /><TextBlock Classes="caption" Text="Since last card" /></StackPanel>
+        <StackPanel Classes="tile" ToolTip.Tip="{Binding PerCardHint}"><TextBlock Classes="number" Text="{Binding PerCard}" /><TextBlock Classes="caption" Text="{Binding PerCardCaption}" /></StackPanel>
+        <StackPanel Classes="tile" ToolTip.Tip="Nonstop idling at your average, without excluded games and games left out under 2 hours."><TextBlock Classes="number" Text="{Binding AllTimeLeft}" /><TextBlock Classes="caption" Text="Time left" /></StackPanel>
+        <StackPanel Classes="tile" ToolTip.Tip="{Binding ValueHint}" IsVisible="{Binding ShowValues}"><TextBlock Classes="number" Text="{Binding ValueLeft}" /><TextBlock Classes="caption" Text="Value left" /></StackPanel>
+      </UniformGrid>
+    </Border>
+
+    <!-- Only there while there is something to say -->
+    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,6" IsVisible="{Binding HasStatus}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StatusText" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" VerticalAlignment="Center" />
+        <HyperlinkButton x:Name="UpdateButton" Grid.Column="1" Padding="8,2,0,2" Content="{Binding UpdateText}" IsVisible="{Binding HasUpdate}" Click="OnUpdate" ToolTip.Tip="Opens the download page" />
+      </Grid>
+    </Border>
+
+    <!-- Search, the selected games or the page's name -->
+    <Panel DockPanel.Dock="Top" Margin="20,12" Height="34" IsVisible="{Binding !SigningIn}">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding ShowToolbar}">
+        <Grid IsVisible="{Binding SignedIn}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="340" /></Grid.ColumnDefinitions>
+          <TextBox x:Name="SearchBox" PlaceholderText="Search games (Ctrl+F)" Text="{Binding Search}" AutomationProperties.Name="Search games">
+            <TextBox.InnerRightContent><TextBlock Classes="caption" Text="{Binding SearchCount}" VerticalAlignment="Center" Margin="0,0,8,0" /></TextBox.InnerRightContent>
+          </TextBox>
+        </Grid>
+        <ComboBox x:Name="OrderBox" Grid.Column="1" IsVisible="{Binding SignedIn}" SelectedIndex="{Binding Order}" Width="170" AutomationProperties.Name="Order">
+          <ComboBoxItem>My order</ComboBoxItem><ComboBoxItem>Fewest drops first</ComboBoxItem><ComboBoxItem>Most hours first</ComboBoxItem>
+          <ComboBoxItem IsVisible="{Binding ShowValues}">Most valuable first</ComboBoxItem>
+        </ComboBox>
+        <Button x:Name="RefreshButton" Grid.Column="2" IsVisible="{Binding SignedIn}" Content="Refresh" IsEnabled="{Binding CanRefresh}" Click="OnRefresh" ToolTip.Tip="Loads the list from Steam again" />
+        <Button x:Name="StatsButton" Grid.Column="3" Content="Stats" Click="OnStats" />
+        <Button x:Name="SettingsButton" Grid.Column="4" Content="Settings" Click="OnSettings" />
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSelection}">
+        <TextBlock Text="{Binding SelectedText}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
+        <Button x:Name="NowButton" Content="Idle now" Click="OnIdleNow" IsEnabled="{Binding CanIdleNow}" ToolTip.Tip="Switches to this game right away" />
+        <Button x:Name="NextButton" Content="Idle next" Click="OnIdleNext" IsEnabled="{Binding CanIdleNext}" ToolTip.Tip="Moves to the top of your order" />
+        <Button x:Name="ExcludeButton" Content="{Binding ExcludeText}" Click="OnExclude" IsEnabled="{Binding CanChangeSelected}" />
+        <Button x:Name="ClearButton" Content="Clear selection" Click="OnClearSelection" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="16" IsVisible="{Binding OnOtherPage}">
+        <Button x:Name="BackButton" Content="Back to games" Click="OnBack" />
+        <TextBlock Text="{Binding PageTitle}" VerticalAlignment="Center" FontSize="19" FontWeight="SemiBold" />
+      </StackPanel>
+    </Panel>
+
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Background="{DynamicResource Row}">
+      <Panel>
+        <Panel IsVisible="{Binding OnGames}">
+          <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectionMode="Multiple" AutoScrollToSelectedItem="False" Background="{DynamicResource Row}" Padding="0"
+                   SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Games">
+            <ListBox.ContextMenu><ContextMenu x:Name="RowMenu" Opening="OnRowMenuOpening" /></ListBox.ContextMenu>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="c:GameRow">
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,8,20,8" Background="Transparent">
+                  <Grid ColumnDefinitions="28,Auto,*,Auto,Auto" Opacity="{Binding Fade}">
+                    <Border Classes="handle" Background="Transparent" Cursor="SizeNorthSouth" ToolTip.Tip="Drag to change the order"
+                            IsVisible="{Binding $parent[Window].((c:MainModel)DataContext).CanDragRows}">
+                      <Path Fill="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Data="M0,0h3v3h-3z M6,0h3v3h-3z M0,6h3v3h-3z M6,6h3v3h-3z M0,12h3v3h-3z M6,12h3v3h-3z" />
+                    </Border>
+                    <c:GameTileView Grid.Column="1" DataContext="{Binding Tile}" Width="112" Height="52" CornerRadius="4" />
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="14,0" Spacing="2">
+                      <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding Details}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="{Binding State}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+                    <TextBlock Grid.Column="4" Text="{Binding Value}" VerticalAlignment="Center" TextAlignment="Right" MinWidth="80"
+                               IsVisible="{Binding $parent[Window].((c:MainModel)DataContext).ShowValues}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Classes="muted" Text="{Binding EmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+        </Panel>
+        <c:StatsPage x:Name="Stats" IsVisible="{Binding OnStats}" />
+        <c:SettingsPage x:Name="SettingsView" IsVisible="{Binding OnSettings}" />
+        <c:BrowserView x:Name="Browser" IsVisible="{Binding SigningIn}" />
+      </Panel>
+    </Border>
+  </DockPanel>
+</Window>

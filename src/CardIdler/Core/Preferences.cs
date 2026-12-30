@@ -9,6 +9,8 @@ namespace CardIdler.Core
 {
     public enum GameOrder { Own, FewestDrops, MostHours, MostValuable }
 
+    public enum AppTheme { System, Light, Dark }
+
     /// <summary>The user's saved choices. Contains app ids only, nothing about the account.</summary>
     public sealed class Preferences
     {
@@ -25,6 +27,9 @@ namespace CardIdler.Core
 
         /// <summary>Games the user allowed although they are under the refund limit.</summary>
         public List<uint> Allowed { get; set; } = new List<uint>();
+        public AppTheme Theme { get; set; }
+        /// <summary>Closing the window ends the app instead of leaving it in the tray.</summary>
+        public bool ExitOnClose { get; set; }
         public bool HoldRefundable { get; set; }
         public bool KeepAwake { get; set; }
 
@@ -67,6 +72,7 @@ namespace CardIdler.Core
                 loaded.Excluded ??= new List<uint>();
                 loaded.Allowed ??= new List<uint>();
                 if (!Enum.IsDefined(loaded.Sort)) loaded.Sort = GameOrder.Own;
+                if (!Enum.IsDefined(loaded.Theme)) loaded.Theme = AppTheme.System;
                 loaded.DropValueOrder();
                 if (Core.Currency.Find(loaded.Currency) == null) loaded.Currency = "";
                 loaded.StallHours = Math.Clamp(loaded.StallHours, MinStallHours, MaxStallHours);

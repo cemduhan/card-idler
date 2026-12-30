@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:CardIdler"
+             x:Class="CardIdler.StatsPage" x:DataType="c:MainModel">
+  <ScrollViewer>
+    <Grid Margin="20,16">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="760" /></Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Classes="heading" Text="Cards per day, last 14 days" />
+        <TextBlock Classes="muted" Text="{Binding TotalText}" FontSize="13" Margin="0,2,0,0" />
+
+        <ItemsControl x:Name="Chart" ItemsSource="{Binding Days}" Margin="0,8,0,20" IsVisible="{Binding HasDrops}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="c:DayBar">
+              <!-- The whole column shows the hint, not only the bar. -->
+              <Grid RowDefinitions="144,Auto" Background="Transparent" ToolTip.Tip="{Binding Tip}" ToolTip.ShowDelay="100">
+                <StackPanel VerticalAlignment="Bottom">
+                  <TextBlock Text="{Binding Number}" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                  <Border Height="{Binding Height}" Width="22" CornerRadius="4,4,0,0" Background="{DynamicResource Accent}" />
+                </StackPanel>
+                <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,4,0,0">
+                  <TextBlock Classes="caption" Text="{Binding DateText}" FontSize="11" HorizontalAlignment="Center" />
+                </Border>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Classes="heading" Text="Latest cards" Margin="0,0,0,4" IsVisible="{Binding HasDrops}" />
+        <ItemsControl x:Name="Latest" ItemsSource="{Binding Latest}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="c:DropRow">
+              <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,8">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <c:GameTileView DataContext="{Binding Tile}" CornerRadius="3" Width="60" Height="28" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Classes="muted" Text="{Binding When}" VerticalAlignment="Center" FontSize="13" />
+                  <TextBlock Grid.Column="3" Text="{Binding Value}" VerticalAlignment="Center" TextAlignment="Right" MinWidth="80"
+                             IsVisible="{Binding $parent[Window].((c:MainModel)DataContext).ShowValues}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

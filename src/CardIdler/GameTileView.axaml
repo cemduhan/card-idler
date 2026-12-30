@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:CardIdler"
+             x:Class="CardIdler.GameTileView" x:DataType="c:GameTile">
+  <Border CornerRadius="{Binding $parent[UserControl].CornerRadius}" ClipToBounds="True" Background="{Binding Color}">
+    <Panel>
+      <TextBlock Text="{Binding Letter}" Foreground="White" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasPicture}" />
+      <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+    </Panel>
+  </Border>
+</UserControl>

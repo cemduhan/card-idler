@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:CardIdler"
+             x:Class="CardIdler.SettingsPage" x:DataType="c:MainModel">
+  <UserControl.Styles>
+    <!-- Name and explanation on the left, the control on the right. The explanation is in Tag. -->
+    <Style Selector="HeaderedContentControl.setting">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,10" MinHeight="54">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <ContentPresenter Content="{TemplateBinding Header}" />
+                <TextBlock Classes="caption" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" TextWrapping="Wrap"
+                           IsVisible="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+              <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.heading"><Setter Property="Margin" Value="0,20,0,2" /></Style>
+    <Style Selector="ToggleSwitch"><Setter Property="OnContent" Value="{x:Null}" /><Setter Property="OffContent" Value="{x:Null}" /><Setter Property="MinWidth" Value="0" /><Setter Property="Margin" Value="0,0,-12,0" /></Style>
+    <Style Selector="NumericUpDown"><Setter Property="Width" Value="130" /></Style>
+    <Style Selector="ComboBox"><Setter Property="Width" Value="230" /></Style>
+  </UserControl.Styles>
+
+  <ScrollViewer x:Name="Scroller">
+    <Grid Margin="20,0,20,20">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="760" /></Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Classes="heading" Text="Idling" />
+        <HeaderedContentControl Classes="setting" Header="Pause while I play a game" Tag="Carries on when you close it. Can't tell when you play the same game that is being idled.">
+          <ToggleSwitch IsChecked="{Binding Settings.PauseWhilePlaying}" AutomationProperties.Name="Pause while I play a game" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Keep the PC awake while idling" Tag="The screen can still turn off.">
+          <ToggleSwitch IsChecked="{Binding Settings.KeepAwake}" AutomationProperties.Name="Keep the PC awake while idling" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Leave out games under 2 hours"
+                                Tag="Protects possible refunds. Purchase dates aren't known, so older unplayed games are left out too. To allow one, select it and press Allow.">
+          <ToggleSwitch x:Name="HoldSwitch" IsChecked="{Binding Settings.HoldRefundable}" AutomationProperties.Name="Leave out games under 2 hours" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Move on after" Tag="Hours without a card before the next game gets its turn.">
+          <NumericUpDown x:Name="StallBox" Value="{Binding Settings.StallHours}" Minimum="1" Maximum="24" Increment="0.5" FormatString="0.0" AutomationProperties.Name="Hours without a card before moving on" />
+        </HeaderedContentControl>
+
+        <TextBlock Classes="heading" Text="Warm-up" />
+        <HeaderedContentControl Classes="setting" Header="Warm up games before collecting cards"
+                                Tag="For accounts that get no cards from a game until it has a few hours of playtime. Builds those hours for many games together. It can take them past Steam's 2-hour refund limit, so exclude any game you might return. Turns off when the app closes.">
+          <ToggleSwitch x:Name="WarmUpSwitch" IsChecked="{Binding Settings.WarmUp}" AutomationProperties.Name="Warm up games before collecting cards" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Hours per game" IsVisible="{Binding Settings.WarmUp}">
+          <NumericUpDown Value="{Binding Settings.WarmUpHours}" Minimum="0.5" Maximum="10" Increment="0.5" FormatString="0.0" AutomationProperties.Name="Hours per game" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Games at once" IsVisible="{Binding Settings.WarmUp}">
+          <NumericUpDown Value="{Binding Settings.WarmUpGames}" Minimum="1" Maximum="32" FormatString="0" AutomationProperties.Name="Games at once" />
+        </HeaderedContentControl>
+
+        <TextBlock Classes="heading" Text="Card values" />
+        <HeaderedContentControl Classes="setting" Header="Show what my cards are worth"
+                                Tag="Estimates after Steam's fees. Once a day, gets average prices from steamcardexchange.net, a fan site, and exchange rates from exchangerate-api.com. Your games and account aren't sent.">
+          <ToggleSwitch x:Name="ValuesSwitch" IsChecked="{Binding Settings.ShowCardValues}" AutomationProperties.Name="Show what my cards are worth" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Currency" IsVisible="{Binding Settings.ShowCardValues}">
+          <ComboBox x:Name="CurrencyBox" ItemsSource="{x:Static c:SettingsModel.Currencies}" SelectedIndex="{Binding Settings.Currency}" AutomationProperties.Name="Currency" />
+        </HeaderedContentControl>
+
+        <TextBlock Classes="heading" Text="App" />
+        <HeaderedContentControl Classes="setting" Header="Appearance">
+          <ComboBox x:Name="ThemeBox" SelectedIndex="{Binding Settings.Theme}" AutomationProperties.Name="Appearance">
+            <ComboBoxItem>Same as Windows</ComboBoxItem><ComboBoxItem>Light</ComboBoxItem><ComboBoxItem>Dark</ComboBoxItem>
+          </ComboBox>
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="When I close the window" Tag="Exiting also stops idling.">
+          <ComboBox x:Name="CloseBox" SelectedIndex="{Binding Settings.CloseAction}" AutomationProperties.Name="When I close the window">
+            <ComboBoxItem>Keep running in the tray</ComboBoxItem><ComboBoxItem>Exit Card Idler</ComboBoxItem>
+          </ComboBox>
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Start with Windows" Tag="Opens in the tray, and carries on idling if it was running when the app last closed.">
+          <ToggleSwitch x:Name="StartupSwitch" IsChecked="{Binding Settings.StartWithWindows}" AutomationProperties.Name="Start with Windows" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Tell me about new versions" Tag="Asks GitHub once a day.">
+          <ToggleSwitch IsChecked="{Binding Settings.CheckForUpdates}" AutomationProperties.Name="Tell me about new versions" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Steam account" Tag="{Binding AccountText}">
+          <Button x:Name="SignOutButton" Content="Sign out" IsEnabled="{Binding CanSignOut}" Click="OnSignOut" />
+        </HeaderedContentControl>
+        <Button x:Name="AboutButton" Content="About Card Idler" Margin="0,16,0,0" Click="OnAbout" />
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

@@ -8,9 +8,9 @@ Windows may show a warning. [Is this safe?](#is-this-safe) explains why.
 
 **Idling is against Steam's rules and could cost you your account.** [Read more](#faq)
 
-![Card Idler's window with a list of games, card drops left, hours and status](docs/screenshot.png)
+![Card Idler's window with the current game at the top and a list of games with their pictures, cards left and hours](docs/screenshot.png)
 
-*These games are made up.*
+*These games and pictures are made up.*
 
 ## Use
 
@@ -18,20 +18,23 @@ Windows may show a warning. [Is this safe?](#is-this-safe) explains why.
 2. Unzip the download, start Card Idler and sign in on the Steam page it shows, with the same account.
 3. Press **Start**. It checks drops every 10 minutes and moves on when a game is done.
 
-Your games are not opened or installed. If you close the window, the app keeps running in the tray.
+Your games are not opened or installed. If you close the window, the app keeps running in the tray, unless you choose otherwise in Settings.
 To quit, right-click the tray icon and choose **Exit**. You get a notification when a game is done or idling stops.
 
 **Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
 **Idle now** switches to the selected game right away, and the game it replaces gets its turn again later.
-Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
+Select a game to **Idle next** or **Exclude** it. Drag a game by the dots at its left to change the order, or press Alt+Up and Alt+Down.
+The order and excludes are remembered.
 **Order** sorts the list by fewest drops left, most hours played or, with card values on, the highest price per card. **My order** brings back your own order, and only that one
 can be changed by hand. The search box finds games by name (Ctrl+F).
 To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games,
 which has links to a game's store page, its card page and your inventory. They open in Steam.
 
-The panel above the list shows the current game, its cards left and the time until the next check.
-The numbers at the bottom show the cards left in all listed games and the cards recorded since version 0.4.3. The average time per card only uses cards that dropped while
+The top of the window shows the current game, its cards left and the time until the next check.
+The numbers at the bottom show the cards left in all listed games, the cards recorded today and the time since the last card.
+Cards are recorded since version 0.4.3. The average time per card only uses cards that dropped while
 the app was watching one game, and appears after 5 of them. Time left assumes nonstop idling at that average.
+**Stats** shows your cards per day for the last 14 days, the last 7 days in total and the latest cards.
 
 If Steam closes, restarts or signs out, the app waits and continues by itself.
 
@@ -39,7 +42,7 @@ If Steam closes, restarts or signs out, the app waits and continues by itself.
 
 - **Start with Windows** opens the app in the tray when you sign in to Windows. If it was idling when it last closed, it carries on
   with the same game. If you start the app yourself, it waits until you press **Start**.
-- **Pause while I play** stops idling when you start a real Steam game and resumes after you close it.
+- **Pause while I play a game** stops idling when you start a real Steam game and resumes after you close it.
   It can't detect you playing the same game that is being idled, so pause by hand for that one.
 - **Keep the PC awake** while idling. The screen can still turn off. Nothing idles while the PC is asleep.
 - **Leave out games under 2 hours** protects possible refunds until you press **Allow** on a game. The app can't see
@@ -47,11 +50,13 @@ If Steam closes, restarts or signs out, the app waits and continues by itself.
 - **Show what my cards are worth** (off by default) adds a value for each game and in total, after Steam's fees.
   These are estimates from average prices, and games without a full set of prices show "-". The currency is the one Steam
   shows you, or one you pick.
-- **Move on** sends a game to the end of the list after a number of hours without a card.
+- **Move on after** sends a game to the end of the list after a number of hours without a card.
 - **Warm-up** (off each time the app starts) is for accounts that get no cards until a game has a few hours of playtime.
   It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
-
-- **Tell me when there is a new version** (on by default) shows a link above the list. The app never downloads or installs an update itself.
+- **When I close the window** keeps the app running in the tray, or exits it, which also stops idling.
+- **Appearance** follows Windows, or is always light or dark.
+- **Tell me about new versions** (on by default) shows a link at the bottom. The app never downloads or installs an update itself.
+- **Sign out** is here too.
 
 ## Is this safe?
 
@@ -68,7 +73,7 @@ If that bothers you, read the code and [build it yourself](#build).
   your games, hours and card drops. It doesn't read the pages where you sign in, only the one that comes after,
   because that is how it knows you are done.
 - Steam's entries in the Windows registry, to see which account is signed in and which games are running.
-- Small game icons that Steam has already saved in its own folder.
+- Game pictures that Steam has already saved in its own folder.
 - Only if you turn on card values: one price list for all games from [Steam Card Exchange](https://www.steamcardexchange.net),
   a fan site, at most once a day. If your currency isn't the US dollar, also a list of exchange rates.
   [Rates by Exchange Rate API](https://www.exchangerate-api.com). Both sites see your IP address, like any website, but not
@@ -131,7 +136,7 @@ or exclude games you might return.
 No. Use [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) for that. It also runs without the Steam client and handles several accounts.
 
 **How do I remove it?**
-Turn off **Start with Windows** in Settings, press **Sign out**, exit from the tray icon, then delete the app and the folder `%LOCALAPPDATA%\CardIdler`.
+Turn off **Start with Windows** in Settings, press **Sign out** there, exit from the tray icon, then delete the app and the folder `%LOCALAPPDATA%\CardIdler`.
 
 **Where do I report a problem?**
 [Open an issue](https://github.com/cemduhan/card-idler/issues) and include the app's version and any message it shows above the numbers at the bottom.
@@ -142,6 +147,7 @@ Don't post your account name. I work on this in my spare time, so a reply can ta
 Needs the .NET 10 SDK, 64-bit Windows and the WebView2 runtime (included in Windows 11).
 
     dotnet run --project tests/CardIdler.Tests
+    dotnet run --project tests/CardIdler.WindowTests
     dotnet run --project src/CardIdler
 
 ## Release
@@ -153,6 +159,6 @@ GitHub Actions then tests the app and publishes a zip with its checksum on the R
 
 ## License
 
-[MIT](LICENSE). The exe also contains Microsoft's .NET and WebView2. Their licenses are in `THIRD-PARTY-NOTICES.txt` in the download.
+[MIT](LICENSE). The exe also contains Microsoft's .NET and WebView2, [Avalonia](https://avaloniaui.net) and Skia. Their licenses are in `THIRD-PARTY-NOTICES.txt` in the download.
 
 Not affiliated with Valve. Steam is a trademark of Valve Corporation.
