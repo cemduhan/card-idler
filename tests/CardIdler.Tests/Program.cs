@@ -39,6 +39,7 @@ internal static class Tests
     {
         IdlerTests.Run();
         CardPricesTests.Run();
+        UpdateCheckTests.Run();
         List<CardGame> games = BadgeParser.ParseGames(BadgesPage);
         Equal("only games with drops", 2, games.Count);
         Equal("app id", 220u, games[0].AppId);
@@ -91,6 +92,8 @@ internal static class Tests
         TestSwitchTo();
         TestCountdown();
         TestAutomaticOrder();
+        TestValueOrder();
+        TestSteamPages();
         TestGameSearch();
         TestDropStats();
         TestDropRecords();
@@ -98,6 +101,48 @@ internal static class Tests
 
         Console.WriteLine(failures == 0 ? "All tests passed." : failures + " test(s) failed.");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void TestValueOrder()
+    {
+        IdleQueue queue = NewQueue();
+        var byValue = new Preferences { Sort = GameOrder.MostValuable, ShowCardValues = true };
+        queue.Configure(byValue);
+        Equal("value: own order without prices", "1,2,3", Ids(queue));
+        var prices = new Dictionary<uint, double> { [2] = 9, [3] = 5 };
+        queue.PriceOf = id => prices.GetValueOrDefault(id);
+        queue.Configure(byValue);
+        Equal("value: highest price per card first, unknown last", "2,3,1", Ids(queue));
+        queue.Start();
+        prices[3] = 20;
+        queue.Configure(byValue);
+        Equal("value: new prices sort again", "3,2,1", Ids(queue));
+        Equal("value: without interrupting", 2u, queue.Current.AppId);
+        queue.Configure(new Preferences());
+        Equal("value: own order comes back", "1,2,3", Ids(queue));
+
+        string path = Path.GetTempFileName();
+        try
+        {
+            byValue.Save(path);
+            Equal("value: order is remembered", GameOrder.MostValuable, Preferences.Load(path).Sort);
+            byValue.ShowCardValues = false;
+            byValue.Save(path);
+            Equal("value: but not without card values", GameOrder.Own, Preferences.Load(path).Sort);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void TestSteamPages()
+    {
+        foreach (string url in new[] { "https://steamcommunity.com/id/x/badges/", "https://steamcommunity.com/profiles/7/gamecards/220/?l=english", "https://steamcommunity.com/market/?l=english" })
+            Equal("may read " + url, true, SteamPages.MayRead(new Uri(url)));
+        foreach (string url in new[] { "https://steamcommunity.com/login/home/?goto=my%2Fbadges%2F", "https://steamcommunity.com/Login", "https://steamcommunity.com/openid/login",
+            "https://login.steampowered.com/", "https://store.steampowered.com/login/", "https://help.steampowered.com/wizard", "http://steamcommunity.com/my/badges", "about:blank" })
+            Equal("may not read " + url, false, SteamPages.MayRead(new Uri(url)));
+        Equal("may not read nothing", false, SteamPages.MayRead(null));
+        Equal("store page", "steam://openurl/https://store.steampowered.com/app/220", SteamPages.Store(220));
+        Equal("card page", "steam://openurl/https://steamcommunity.com/my/gamecards/220/", SteamPages.Cards(220));
     }
 
     private static void TestOrderAndExcludes()

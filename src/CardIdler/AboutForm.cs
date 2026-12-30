@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace CardIdler;
 
 /// <summary>The version, who made it, the license and who the prices come from.</summary>
@@ -40,17 +38,7 @@ public sealed class AboutForm : Form
     private static LinkLabel MakeLink(string text, string url)
     {
         var link = new LinkLabel { Text = text, Tag = url, AutoSize = true, Margin = new Padding(3) };
-        link.LinkClicked += (_, _) =>
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                MessageBox.Show(link.FindForm(), $"Windows couldn't open {url}: {ex.Message}", "Card Idler");
-            }
-        };
+        link.LinkClicked += (_, _) => WebLink.Open(link.FindForm(), url);
         return link;
     }
 }

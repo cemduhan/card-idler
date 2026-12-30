@@ -81,8 +81,8 @@ public sealed class CommunityBrowser(WebView2 view) : ICardSite
         return Currency.FindOnMarketPage(html + data);
     }
 
-    /// <summary>The page the user is looking at, without loading anything.</summary>
-    public async Task<string> ReadCurrentPageAsync() =>
+    /// <summary>The page the user is looking at, without loading anything. Empty for pages where the user signs in.</summary>
+    public async Task<string> ReadCurrentPageAsync() => !SteamPages.MayRead(view.Source) ? "" :
         JsonSerializer.Deserialize<string>(
             await view.CoreWebView2.ExecuteScriptAsync("document.documentElement.outerHTML")) ?? "";
 

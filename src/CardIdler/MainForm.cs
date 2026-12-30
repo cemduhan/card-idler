@@ -13,7 +13,7 @@ public sealed class MainForm : Form
     private readonly Preferences preferences = Preferences.Load(PreferencesPath);
     private readonly Idler idler;
     private readonly IdleQueue queue; // the idler's
-    private readonly CardPrices prices = new(DataFolder, PriceSite.DownloadPricesAsync, PriceSite.DownloadRatesAsync);
+    private readonly CardPrices prices = new(DataFolder, Websites.DownloadPricesAsync, Websites.DownloadRatesAsync);
     private readonly CommunityBrowser browser;
     private readonly TrayIcon tray;
 
@@ -33,6 +33,8 @@ public sealed class MainForm : Form
     private readonly TextBox searchBox = new() { Width = 260, PlaceholderText = "Search games (Ctrl+F)", AccessibleName = "Search games" };
     private readonly ComboBox orderBox = new() { Width = 160, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Order" };
     private readonly Label searchCount = new() { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = SystemColors.GrayText };
+    private readonly LinkLabel updateLink = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
+    private readonly UpdateCheck updates;
     private readonly FlowLayoutPanel filterBar = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 0, 6, 6) };
     private readonly StatsBar statsBar = new();
     private readonly GameIcons icons = new();
@@ -51,7 +53,9 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Card Idler " + Application.ProductVersion.Split('+')[0]; // drop the commit id
+        string version = Application.ProductVersion.Split('+')[0]; // drop the commit id
+        Text = "Card Idler " + version;
+        updates = new UpdateCheck(version, preferences, Websites.DownloadLatestReleaseAsync);
         Icon = TrayIcon.CreateImage();
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(1010, 620);
@@ -69,10 +73,9 @@ public sealed class MainForm : Form
 
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         toolbar.Controls.AddRange([startButton, skipButton, nowButton, topButton, upButton, downButton, excludeButton, refreshButton, settingsButton, accountButton]);
-        orderBox.Items.AddRange(["My order", "Fewest drops first", "Most hours first"]); // same order as GameOrder
-        orderBox.SelectedIndex = (int)preferences.Sort;
+        FillOrderBox();
         var orderLabel = new Label { Text = "Order:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 0, 0) };
-        filterBar.Controls.AddRange([orderLabel, orderBox, searchBox, searchCount]);
+        filterBar.Controls.AddRange([orderLabel, orderBox, searchBox, searchCount, updateLink]);
         nowPanel = new NowPanel(icons);
         Controls.AddRange([list, view, filterBar, nowPanel, toolbar, status, statsBar]);
 
@@ -80,6 +83,7 @@ public sealed class MainForm : Form
         browser = new CommunityBrowser(view);
         idler = new Idler(preferences, PreferencesPath, new DropHistory(DataFolder), browser, new IdleRunner(), new InstalledSteam());
         queue = idler.Queue;
+        queue.PriceOf = prices.PriceOf;
         idler.Changed += () => { if (!IsDisposed) UpdateUi(); };
         idler.StatusChanged += ShowStatus;
         idler.Noticed += OnNoticed;
@@ -99,6 +103,7 @@ public sealed class MainForm : Form
         accountButton.Click += async (_, _) => await idler.RunAsync(AccountClickedAsync);
         orderBox.SelectionChangeCommitted += async (_, _) => await idler.RunWhenFreeAsync(ChangeOrderAsync);
         searchBox.TextChanged += (_, _) => { UpdateList(); UpdateButtons(); };
+        updateLink.LinkClicked += (_, _) => WebLink.Open(this, Websites.DownloadPage);
         view.NavigationCompleted += async (_, _) => await OnSignInPageLoadedAsync();
         list.SelectionChanged += UpdateButtons;
         rowMenu.Opening += OnRowMenuOpening;
@@ -280,6 +285,14 @@ public sealed class MainForm : Form
         await UpdatePricesAsync();
     }
 
+    private void FillOrderBox()
+    {
+        orderBox.Items.Clear();
+        orderBox.Items.AddRange(["My order", "Fewest drops first", "Most hours first"]); // same order as GameOrder
+        if (preferences.ShowCardValues) orderBox.Items.Add("Most valuable first");
+        orderBox.SelectedIndex = (int)preferences.Sort;
+    }
+
     private Task ChangeOrderAsync()
     {
         preferences.Sort = (GameOrder)orderBox.SelectedIndex;
@@ -328,6 +341,14 @@ public sealed class MainForm : Form
             while (idler.IsBusy && !IsDisposed) await Task.Delay(100);
             if (!IsDisposed) ReorderSelected(queue.MoveToTop);
         });
+        rowMenu.Items.Add(new ToolStripSeparator());
+        void AddLink(string text, string url) => rowMenu.Items.Add(new ToolStripMenuItem(text, null, (_, _) => WebLink.Open(this, url)) { Tag = url });
+        if (games.Count == 1)
+        {
+            AddLink("Open store page", SteamPages.Store(games[0].AppId));
+            AddLink("Open card page", SteamPages.Cards(games[0].AppId));
+        }
+        AddLink("Open my inventory", SteamPages.Inventory);
         e.Cancel = false; // Windows Forms cancels by default when the menu started out empty
     }
 
@@ -376,6 +397,14 @@ public sealed class MainForm : Form
         if (!idler.IsBusy) UpdateNowPanel();
         await idler.TickAsync();
         await UpdatePricesAsync();
+        await CheckForUpdateAsync();
+    }
+
+    private async Task CheckForUpdateAsync()
+    {
+        if (IsDisposed || !updates.IsDue || !await updates.CheckAsync() || IsDisposed) return;
+        idler.SavePreferences();
+        UpdateUi();
     }
 
     /// <summary>Once a day, and only when the user turned card values on.</summary>
@@ -390,7 +419,8 @@ public sealed class MainForm : Form
         }
         if (IsDisposed || !prices.IsDue) return;
         await prices.UpdateAsync();
-        if (!IsDisposed) UpdateUi();
+        // Also sorts by the new prices, when that order is chosen.
+        await idler.RunWhenFreeAsync(() => { queue.Configure(preferences); return Task.CompletedTask; });
     }
 
     private void UpdateValues()
@@ -400,6 +430,7 @@ public sealed class MainForm : Form
             showsValues = preferences.ShowCardValues;
             if (showsValues) list.AddColumn("Value", 60, 0.1, HorizontalAlignment.Right);
             else list.RemoveLastColumn();
+            FillOrderBox();
         }
         if (!showsValues)
         {
@@ -428,6 +459,8 @@ public sealed class MainForm : Form
         list.Visible = filterBar.Visible = statsBar.Visible = !idler.SigningIn;
         statsBar.Update(new DropStats(idler.History.Records, idler.History.WaitingMinutes, DateTimeOffset.Now),
             queue.Games.Sum(g => g.DropsRemaining), queue.CardsToCollect);
+        updateLink.Text = updates.NewVersion == null ? "" : $"Version {updates.NewVersion} is available";
+        updateLink.Visible = updateLink.Text != "";
         UpdateValues();
         UpdateNowPanel();
         UpdateList();

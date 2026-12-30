@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 
 namespace CardIdler.Core
 {
-    public enum GameOrder { Own, FewestDrops, MostHours }
+    public enum GameOrder { Own, FewestDrops, MostHours, MostValuable }
 
     /// <summary>The user's saved choices. Contains app ids only, nothing about the account.</summary>
     public sealed class Preferences
@@ -30,6 +30,11 @@ namespace CardIdler.Core
 
         /// <summary>Off by default, because it downloads prices from a website that isn't Steam's.</summary>
         public bool ShowCardValues { get; set; }
+
+        public bool CheckForUpdates { get; set; } = true;
+        public DateTimeOffset LastUpdateCheck { get; set; }
+        /// <summary>The newest release when last checked, such as "0.8.0".</summary>
+        public string LatestVersion { get; set; }
 
         /// <summary>The currency code for card values, or empty to use Steam's.</summary>
         public string Currency { get; set; } = "";
@@ -62,6 +67,7 @@ namespace CardIdler.Core
                 loaded.Excluded ??= new List<uint>();
                 loaded.Allowed ??= new List<uint>();
                 if (!Enum.IsDefined(loaded.Sort)) loaded.Sort = GameOrder.Own;
+                loaded.DropValueOrder();
                 if (Core.Currency.Find(loaded.Currency) == null) loaded.Currency = "";
                 loaded.StallHours = Math.Clamp(loaded.StallHours, MinStallHours, MaxStallHours);
                 loaded.WarmUpHours = Math.Clamp(loaded.WarmUpHours, MinHours, MaxHours);
@@ -74,6 +80,12 @@ namespace CardIdler.Core
                 File.Move(path, path + ".bad", true);
                 return new Preferences();
             }
+        }
+
+        /// <summary>Without card values there is nothing to sort by.</summary>
+        public void DropValueOrder()
+        {
+            if (Sort == GameOrder.MostValuable && !ShowCardValues) Sort = GameOrder.Own;
         }
 
         public void Save(string path)

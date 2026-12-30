@@ -10,6 +10,7 @@ public sealed class SettingsForm : Form
     private readonly CheckBox awake = new() { Text = "Keep the PC awake while idling (the screen can still turn off)", AutoSize = true };
     private readonly CheckBox hold = new() { Text = "Leave out games under 2 hours until I allow them", AutoSize = true };
     private readonly CheckBox values = new() { Text = "Show what my cards are worth", AutoSize = true };
+    private readonly CheckBox updates = new() { Text = "Tell me when there is a new version (asks GitHub once a day)", AutoSize = true, Margin = new Padding(3, 3, 3, 12) };
     private readonly ComboBox currency = new() { Width = 220, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Currency" };
     private readonly NumericUpDown stall = new()
     {
@@ -43,6 +44,7 @@ public sealed class SettingsForm : Form
         pause.Checked = preferences.PauseWhilePlaying;
         awake.Checked = preferences.KeepAwake;
         hold.Checked = preferences.HoldRefundable;
+        updates.Checked = preferences.CheckForUpdates;
         values.Checked = preferences.ShowCardValues;
         currency.Items.Add("Automatic (same as Steam)");
         foreach (Currency c in Currency.All) currency.Items.Add($"{c.Name} ({c.Code})");
@@ -88,6 +90,7 @@ public sealed class SettingsForm : Form
             MakeNote("Some accounts get no cards from a game until it has a few hours of playtime. " +
                      "Warm-up builds those hours for many games together. It can take them past Steam's " +
                      "2-hour refund limit, so exclude any game you might return."),
+            updates,
             MakeRow(null, ok, cancel, about),
         ]);
         Controls.Add(layout);
@@ -98,7 +101,9 @@ public sealed class SettingsForm : Form
         preferences.PauseWhilePlaying = pause.Checked;
         preferences.KeepAwake = awake.Checked;
         preferences.HoldRefundable = hold.Checked;
+        preferences.CheckForUpdates = updates.Checked;
         preferences.ShowCardValues = values.Checked;
+        preferences.DropValueOrder();
         preferences.Currency = currency.SelectedIndex > 0 ? Currency.All[currency.SelectedIndex - 1].Code : "";
         preferences.StallHours = (double)stall.Value;
         preferences.WarmUp = warmUp.Checked;

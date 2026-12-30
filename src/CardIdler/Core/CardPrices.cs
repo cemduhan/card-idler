@@ -215,6 +215,9 @@ public sealed class CardPrices
         return rates;
     }
 
+    /// <summary>What a buyer pays for one of a game's cards, in US cents, or 0 without a price.</summary>
+    public double PriceOf(uint appId) => saved.Cents.GetValueOrDefault(appId);
+
     /// <summary>What the user would get for a game's cards, in US cents, or null without a price.</summary>
     public int? ValueOf(uint appId, int cards) =>
         saved.Cents.TryGetValue(appId, out double price) ? AfterFees((int)Math.Round(price)) * cards : null;

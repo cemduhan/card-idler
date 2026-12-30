@@ -24,9 +24,10 @@ To quit, right-click the tray icon and choose **Exit**. You get a notification w
 **Skip** leaves a game out until you press **Refresh**, which reloads the list without interrupting idling.
 **Idle now** switches to the selected game right away, and the game it replaces gets its turn again later.
 Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. The order and excludes are remembered.
-**Order** sorts the list by fewest drops left or most hours played. **My order** brings back your own order, and only that one
+**Order** sorts the list by fewest drops left, most hours played or, with card values on, the highest price per card. **My order** brings back your own order, and only that one
 can be changed by hand. The search box finds games by name (Ctrl+F).
-To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games.
+To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games,
+which has links to a game's store page, its card page and your inventory. They open in Steam.
 
 The panel above the list shows the current game, its cards left and the time until the next check.
 The numbers at the bottom show the cards left in all listed games and the cards recorded since version 0.4.3. The average time per card only uses cards that dropped while
@@ -50,6 +51,8 @@ If Steam closes, restarts or signs out, the app waits and continues by itself.
 - **Warm-up** (off each time the app starts) is for accounts that get no cards until a game has a few hours of playtime.
   It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
 
+- **Tell me when there is a new version** (on by default) shows a link above the list. The app never downloads or installs an update itself.
+
 ## Is this safe?
 
 Be careful with any app that asks for your Steam login, including this one.
@@ -62,13 +65,15 @@ If that bothers you, read the code and [build it yourself](#build).
 ### What it reads
 
 - Steam's own web pages, in an embedded Edge browser that only opens Steam's sites. The app reads the pages to find
-  your games, hours and card drops. It also reads the sign-in page while you sign in, because that is how it knows you are done.
+  your games, hours and card drops. It doesn't read the pages where you sign in, only the one that comes after,
+  because that is how it knows you are done.
 - Steam's entries in the Windows registry, to see which account is signed in and which games are running.
 - Small game icons that Steam has already saved in its own folder.
 - Only if you turn on card values: one price list for all games from [Steam Card Exchange](https://www.steamcardexchange.net),
   a fan site, at most once a day. If your currency isn't the US dollar, also a list of exchange rates.
   [Rates by Exchange Rate API](https://www.exchangerate-api.com). Both sites see your IP address, like any website, but not
   your games or account. To find your currency, the app opens Steam's market page once a day.
+- The number of the latest version, from GitHub, once a day. GitHub sees your IP address. You can turn this off in Settings.
 
 It never reads your password, Steam Guard codes or cookies. There are no analytics and nothing is sent to me.
 It doesn't trade, sell or buy anything, or unlock achievements.
@@ -77,7 +82,7 @@ It doesn't trade, sell or buy anything, or unlock achievements.
 
 Everything is in `%LOCALAPPDATA%\CardIdler` on your PC:
 
-- Your settings, whether it was idling, and your order, excludes and last idled game as Steam app numbers.
+- Your settings, the latest version it knows of, whether it was idling, and your order, excludes and last idled game as Steam app numbers.
 - Your card drop history in `drops.jsonl`: time, game, number of cards and minutes idled. `counts.json` holds each game's
   last known drops left. Neither file contains your account.
 - The last prices, exchange rates and your Steam currency in `prices.json`, if you turned on card values.

@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.8.0
+
+- Shows a link when there is a new version. It asks GitHub once a day, and you can turn that off in Settings.
+- New order: most valuable first, by price per card. Needs card values to be on.
+- Right-click links to a game's store page, its card page and your inventory. They open in Steam.
+- The app no longer reads the pages where you sign in to Steam, only the one that comes after.
+
 ## 0.7.1
 
 - Settings has an About link with the version, the license and credits.

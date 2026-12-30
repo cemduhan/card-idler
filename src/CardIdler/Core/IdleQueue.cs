@@ -29,6 +29,9 @@ namespace CardIdler.Core
         /// <summary>Steam normally refuses refunds at this much playtime.</summary>
         public const double RefundLimitHours = 2;
 
+        /// <summary>The price of one of a game's cards, 0 when unknown. Call Configure after prices change.</summary>
+        public Func<uint, double> PriceOf { get; set; } = _ => 0;
+
         public QueueState State { get; private set; }
         public bool IsWarmingUp { get; private set; }
 
@@ -235,6 +238,7 @@ namespace CardIdler.Core
         {
             if (sort == GameOrder.FewestDrops) SortBy(g => g.DropsRemaining);
             else if (sort == GameOrder.MostHours) SortBy(g => -g.HoursPlayed);
+            else if (sort == GameOrder.MostValuable) SortBy(g => -PriceOf(g.AppId));
         }
 
         /// <summary>Sorts by a key, then by the user's own order.</summary>
