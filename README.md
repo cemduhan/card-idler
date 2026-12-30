@@ -26,6 +26,7 @@ Select a game to **Idle next**, **Move up**, **Move down** or **Exclude** it. Th
 can be changed by hand. The search box finds games by name (Ctrl+F).
 To select several, drag over them or use Ctrl+click, Shift+click or Ctrl+A. You can also right-click games.
 
+The panel above the list shows the current game, its cards left and the time until the next check.
 The numbers at the bottom show the cards left in all listed games and the cards recorded since version 0.4.3. The average time per card only uses cards that dropped while
 the app was watching one game, and appears after 5 of them. Time left assumes nonstop idling at that average.
 

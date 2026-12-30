@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.0
+
+- New panel above the list: the current game, its cards left and the time until the next check.
+  It also shows warm-up progress, pauses and waiting for Steam.
+- Fixed: the status text left out "&" in game names.
+
 ## 0.5.0
 
 - Statistics: cards left, cards today, in the last 7 days and in total, average time per card, and estimated time left.

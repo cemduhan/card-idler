@@ -37,10 +37,11 @@ public sealed class MainForm : Form
     private readonly FlowLayoutPanel filterBar = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 0, 6, 6) };
     private readonly StatsBar statsBar = new();
     private readonly GameIcons icons = new();
+    private readonly NowPanel nowPanel;
     private readonly Label status = new()
     {
         Dock = DockStyle.Bottom, AutoSize = false, Height = 36, Padding = new Padding(10, 0, 10, 0),
-        TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true,
+        TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false,
     };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
 
@@ -95,7 +96,8 @@ public sealed class MainForm : Form
         orderBox.SelectedIndex = (int)preferences.Sort;
         var orderLabel = new Label { Text = "Order:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 0, 0) };
         filterBar.Controls.AddRange([orderLabel, orderBox, searchBox, searchCount]);
-        Controls.AddRange([list, view, filterBar, toolbar, statsBar, status]);
+        nowPanel = new NowPanel(icons);
+        Controls.AddRange([list, view, filterBar, nowPanel, toolbar, statsBar, status]);
 
         browser = new CommunityBrowser(view);
         tray = new TrayIcon(Icon, ShowFromTray,
@@ -690,11 +692,37 @@ public sealed class MainForm : Form
     {
         if (queue.IsWarmingUp)
         {
-            var left = TimeSpan.FromHours(queue.WarmUpHoursLeft);
             status.Text = $"Warming up {queue.Active.Count} games to {preferences.WarmUpHours:0.#} hours each. " +
-                          $"About {(int)left.TotalHours} h {left.Minutes} min left for this group.";
+                          $"About {WarmUpTimeLeft} left for this group.";
         }
         else ShowCountdown(() => $"Idling {queue.Current?.Name}. Next check in {TimeUntil(nextCheck)}. {DropsLeftText}.");
+    }
+
+    private string WarmUpTimeLeft
+    {
+        get
+        {
+            var left = TimeSpan.FromHours(queue.WarmUpHoursLeft);
+            return $"{(int)left.TotalHours} h {left.Minutes} min";
+        }
+    }
+
+    private void UpdateNowPanel()
+    {
+        nowPanel.Visible = !signingIn && queue.Games.Count > 0;
+        if (queue.State == QueueState.Stopped)
+        {
+            nowPanel.Update(null, queue.Games.Count == 0 ? "" : "Not idling",
+                queue.Games.Count == 0 ? "" : queue.HasWork ? "Press Start to collect cards." : "No games left to idle.");
+            return;
+        }
+        string title = queue.Current?.Name ?? (queue.Active.Count == 1 ? "1 game" : $"{queue.Active.Count} games");
+        int cards = queue.Active.Sum(g => g.DropsRemaining);
+        if (queue.State == QueueState.Paused)
+            nowPanel.Update(queue.Current, title, pausedForGame != null ? $"Paused while you play {pausedForGame}" : "Paused", cards);
+        else if (retryAt != null) nowPanel.Update(queue.Current, title, "Waiting for Steam", cards, TimeUntil(retryAt), "Next try");
+        else if (queue.IsWarmingUp) nowPanel.Update(null, title, "Warming up", cards, WarmUpTimeLeft, "Group ready in");
+        else nowPanel.Update(queue.Current, title, "Idling now", cards, TimeUntil(nextCheck), "Next check");
     }
 
     private static string TimeUntil(DateTime? time) => Countdown.Format((time ?? DateTime.Now) - DateTime.Now);
@@ -715,6 +743,7 @@ public sealed class MainForm : Form
     {
         if (busy) return;
         UpdateCountdown();
+        UpdateNowPanel();
         if (connectAt != null)
         {
             if (DateTime.Now >= connectAt && !signingIn) await RunAsync(ConnectAsync);
@@ -851,6 +880,7 @@ public sealed class MainForm : Form
         list.Visible = filterBar.Visible = statsBar.Visible = !signingIn;
         statsBar.Update(new DropStats(history.Records, history.WaitingMinutes, DateTimeOffset.Now),
             queue.Games.Sum(g => g.DropsRemaining), queue.CardsToCollect);
+        UpdateNowPanel();
         RememberIdling();
         UpdateList();
         UpdateButtons();
