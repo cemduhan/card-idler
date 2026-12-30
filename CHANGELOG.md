@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.7.0
+
+- New setting: show what your cards are worth, per game and in total, after Steam's fees. Off by default.
+  Shown in the currency Steam uses for you, or one you pick. Average prices come from Steam Card Exchange, a fan site, and
+  exchange rates from ExchangeRate-API, at most once a day. Your games and account aren't sent.
+
 ## 0.6.1
 
 - The text at the bottom no longer repeats what the window already shows. It only appears for progress, problems and hints.

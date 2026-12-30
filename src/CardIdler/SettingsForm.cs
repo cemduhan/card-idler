@@ -9,6 +9,8 @@ public sealed class SettingsForm : Form
     private readonly CheckBox warmUp = new() { Text = "Warm up games before collecting cards (until the app closes)", AutoSize = true, Margin = new Padding(3, 16, 3, 3) };
     private readonly CheckBox awake = new() { Text = "Keep the PC awake while idling (the screen can still turn off)", AutoSize = true };
     private readonly CheckBox hold = new() { Text = "Leave out games under 2 hours until I allow them", AutoSize = true };
+    private readonly CheckBox values = new() { Text = "Show what my cards are worth", AutoSize = true };
+    private readonly ComboBox currency = new() { Width = 220, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Currency" };
     private readonly NumericUpDown stall = new()
     {
         Minimum = (decimal)Preferences.MinStallHours, Maximum = (decimal)Preferences.MaxStallHours, DecimalPlaces = 1, Increment = 0.5m, Width = 70,
@@ -41,6 +43,12 @@ public sealed class SettingsForm : Form
         pause.Checked = preferences.PauseWhilePlaying;
         awake.Checked = preferences.KeepAwake;
         hold.Checked = preferences.HoldRefundable;
+        values.Checked = preferences.ShowCardValues;
+        currency.Items.Add("Automatic (same as Steam)");
+        foreach (Currency c in Currency.All) currency.Items.Add($"{c.Name} ({c.Code})");
+        currency.SelectedIndex = 1 + Currency.All.ToList().FindIndex(c => c.Code == preferences.Currency); // not found is -1
+        values.CheckedChanged += (_, _) => currency.Enabled = values.Checked;
+        currency.Enabled = values.Checked;
         stall.Value = (decimal)preferences.StallHours;
         warmUp.Checked = preferences.WarmUp;
         hours.Value = (decimal)preferences.WarmUpHours;
@@ -63,6 +71,10 @@ public sealed class SettingsForm : Form
             MakeNote("Protects possible refunds. Purchase dates aren't known, so older unplayed games are left out too. " +
                      "To allow one, select it and press Allow."),
             MakeRow("Move on after", stall, new Label { Text = "hours without a card", AutoSize = false, Size = new Size(160, 27), TextAlign = ContentAlignment.MiddleLeft }),
+            values,
+            MakeRow("Currency", currency),
+            MakeNote("Values are estimates after Steam's fees. Once a day, gets average prices from steamcardexchange.net, " +
+                     "a fan site, and exchange rates from exchangerate-api.com. Your games and account aren't sent."),
             warmUp,
             MakeRow("Hours per game", hours),
             MakeRow("Games at once", games),
@@ -79,6 +91,8 @@ public sealed class SettingsForm : Form
         preferences.PauseWhilePlaying = pause.Checked;
         preferences.KeepAwake = awake.Checked;
         preferences.HoldRefundable = hold.Checked;
+        preferences.ShowCardValues = values.Checked;
+        preferences.Currency = currency.SelectedIndex > 0 ? Currency.All[currency.SelectedIndex - 1].Code : "";
         preferences.StallHours = (double)stall.Value;
         preferences.WarmUp = warmUp.Checked;
         preferences.WarmUpHours = (double)hours.Value;

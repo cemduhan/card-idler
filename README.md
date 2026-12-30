@@ -43,6 +43,9 @@ If Steam closes, restarts or signs out, the app waits and continues by itself.
 - **Keep the PC awake** while idling. The screen can still turn off. Nothing idles while the PC is asleep.
 - **Leave out games under 2 hours** protects possible refunds until you press **Allow** on a game. The app can't see
   purchase dates, so it also leaves out older unplayed games.
+- **Show what my cards are worth** (off by default) adds a value for each game and in total, after Steam's fees.
+  These are estimates from average prices, and games without a full set of prices show "-". The currency is the one Steam
+  shows you, or one you pick.
 - **Move on** sends a game to the end of the list after a number of hours without a card.
 - **Warm-up** (off each time the app starts) is for accounts that get no cards until a game has a few hours of playtime.
   It idles up to 32 games together until each reaches the hours you choose, then collects cards one game at a time.
@@ -62,6 +65,10 @@ If that bothers you, read the code and [build it yourself](#build).
   your games, hours and card drops. It also reads the sign-in page while you sign in, because that is how it knows you are done.
 - Steam's entries in the Windows registry, to see which account is signed in and which games are running.
 - Small game icons that Steam has already saved in its own folder.
+- Only if you turn on card values: one price list for all games from [Steam Card Exchange](https://www.steamcardexchange.net),
+  a fan site, at most once a day. If your currency isn't the US dollar, also a list of exchange rates.
+  [Rates by Exchange Rate API](https://www.exchangerate-api.com). Both sites see your IP address, like any website, but not
+  your games or account. To find your currency, the app opens Steam's market page once a day.
 
 It never reads your password, Steam Guard codes or cookies. There are no analytics and nothing is sent to me.
 It doesn't trade, sell or buy anything, or unlock achievements.
@@ -73,6 +80,7 @@ Everything is in `%LOCALAPPDATA%\CardIdler` on your PC:
 - Your settings, whether it was idling, and your order, excludes and last idled game as Steam app numbers.
 - Your card drop history in `drops.jsonl`: time, game, number of cards and minutes idled. `counts.json` holds each game's
   last known drops left. Neither file contains your account.
+- The last prices, exchange rates and your Steam currency in `prices.json`, if you turned on card values.
 - The embedded browser's profile, which keeps you signed in. **Sign out** deletes its cookies.
 
 **Start with Windows** also adds one entry to your Windows startup apps, which you can see in Task Manager.

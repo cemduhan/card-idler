@@ -50,7 +50,16 @@ public sealed class RowListView : ListView
     public void AddColumn(string text, int minimum, double share, HorizontalAlignment alignment = HorizontalAlignment.Left)
     {
         columnSizes.Add((minimum, share));
-        Columns.Add(text, minimum, alignment);
+        // Starts without a width, so the others are narrowed first. Otherwise Windows shows a sideways scrollbar and leaves it there.
+        Columns.Add(text, 0, alignment);
+        FitColumns(ClientSize.Width);
+    }
+
+    public void RemoveLastColumn()
+    {
+        // The column first: removing it can resize the list, which needs a size for every column.
+        Columns.RemoveAt(Columns.Count - 1);
+        columnSizes.RemoveAt(columnSizes.Count - 1);
         FitColumns(ClientSize.Width);
     }
 
@@ -96,9 +105,10 @@ public sealed class RowListView : ListView
         if (!IsHandleCreated || columnSizes.Count == 0) return;
         double scale = DeviceDpi / 96.0;
         double extra = Math.Max(0, available - columnSizes.Sum(c => c.Minimum * scale));
+        double shares = columnSizes.Sum(c => c.Share);
         for (int i = 0; i < Columns.Count; i++)
         {
-            int width = (int)(columnSizes[i].Minimum * scale + extra * columnSizes[i].Share);
+            int width = (int)(columnSizes[i].Minimum * scale + extra * columnSizes[i].Share / shares);
             if (Columns[i].Width != width) Columns[i].Width = width;
         }
     }

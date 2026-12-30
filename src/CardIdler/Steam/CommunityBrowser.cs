@@ -72,6 +72,15 @@ public sealed class CommunityBrowser(WebView2 view) : ICardSite
     public async Task<int?> GetDropsRemainingAsync(uint appId) =>
         BadgeParser.ParseDropsRemaining(await LoadSignedInAsync($"/my/gamecards/{appId}/?l=english"));
 
+    /// <summary>The code of the currency Steam shows this account, or null when the page doesn't say.</summary>
+    public async Task<string> GetCurrencyAsync()
+    {
+        string html = await LoadAsync("/market/?l=english");
+        // The page's own script takes its data out of the HTML while loading and keeps it here.
+        string data = JsonSerializer.Deserialize<string>(await view.CoreWebView2.ExecuteScriptAsync("JSON.stringify((window.SSR || {}).loaderData || null)"));
+        return Currency.FindOnMarketPage(html + data);
+    }
+
     /// <summary>The page the user is looking at, without loading anything.</summary>
     public async Task<string> ReadCurrentPageAsync() =>
         JsonSerializer.Deserialize<string>(

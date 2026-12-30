@@ -38,6 +38,7 @@ internal static class Tests
     private static int Main()
     {
         IdlerTests.Run();
+        CardPricesTests.Run();
         List<CardGame> games = BadgeParser.ParseGames(BadgesPage);
         Equal("only games with drops", 2, games.Count);
         Equal("app id", 220u, games[0].AppId);

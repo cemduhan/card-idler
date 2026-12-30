@@ -28,6 +28,12 @@ namespace CardIdler.Core
         public bool HoldRefundable { get; set; }
         public bool KeepAwake { get; set; }
 
+        /// <summary>Off by default, because it downloads prices from a website that isn't Steam's.</summary>
+        public bool ShowCardValues { get; set; }
+
+        /// <summary>The currency code for card values, or empty to use Steam's.</summary>
+        public string Currency { get; set; } = "";
+
         /// <summary>Hours without a drop before a game moves to the end of the list.</summary>
         public double StallHours { get; set; } = 4;
         public const double MinStallHours = 1, MaxStallHours = 24;
@@ -56,6 +62,7 @@ namespace CardIdler.Core
                 loaded.Excluded ??= new List<uint>();
                 loaded.Allowed ??= new List<uint>();
                 if (!Enum.IsDefined(loaded.Sort)) loaded.Sort = GameOrder.Own;
+                if (Core.Currency.Find(loaded.Currency) == null) loaded.Currency = "";
                 loaded.StallHours = Math.Clamp(loaded.StallHours, MinStallHours, MaxStallHours);
                 loaded.WarmUpHours = Math.Clamp(loaded.WarmUpHours, MinHours, MaxHours);
                 loaded.WarmUpGames = Math.Clamp(loaded.WarmUpGames, 1, MaxGames);

@@ -13,6 +13,7 @@ public sealed class MainForm : Form
     private readonly Preferences preferences = Preferences.Load(PreferencesPath);
     private readonly Idler idler;
     private readonly IdleQueue queue; // the idler's
+    private readonly CardPrices prices = new(DataFolder, PriceSite.DownloadPricesAsync, PriceSite.DownloadRatesAsync);
     private readonly CommunityBrowser browser;
     private readonly TrayIcon tray;
 
@@ -46,6 +47,7 @@ public sealed class MainForm : Form
     private bool exiting;
     private bool scrollToSelection;
     private bool startedUp;
+    private bool showsValues;
 
     public MainForm()
     {
@@ -53,7 +55,7 @@ public sealed class MainForm : Form
         Icon = TrayIcon.CreateImage();
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(1010, 620);
-        MinimumSize = new Size(560, 400);
+        MinimumSize = new Size(620, 400);
         StartPosition = FormStartPosition.CenterScreen;
 
         list.AddColumn("Game", 180, 0.55);
@@ -74,6 +76,7 @@ public sealed class MainForm : Form
         nowPanel = new NowPanel(icons);
         Controls.AddRange([list, view, filterBar, nowPanel, toolbar, status, statsBar]);
 
+        prices.Choice = preferences.Currency;
         browser = new CommunityBrowser(view);
         idler = new Idler(preferences, PreferencesPath, new DropHistory(DataFolder), browser, new IdleRunner(), new InstalledSteam());
         queue = idler.Queue;
@@ -102,6 +105,7 @@ public sealed class MainForm : Form
         timer.Tick += async (_, _) => await OnTickAsync();
 
         Shown += async (_, _) => await StartUpAsync();
+        Disposed += (_, _) => timer.Dispose();
         FormClosing += OnFormClosing;
         FormClosed += (_, _) => { timer.Stop(); idler.Dispose(); tray.Dispose(); icons.Dispose(); SleepBlocker.Set(false); };
         UpdateUi();
@@ -222,7 +226,11 @@ public sealed class MainForm : Form
             idler.SigningIn = false;
             idler.Status = "Sign-in cancelled.";
         }
-        else if (idler.Account != null && !idler.SessionExpired) idler.SignOut();
+        else if (idler.Account != null && !idler.SessionExpired)
+        {
+            idler.SignOut();
+            prices.ForgetCurrency();
+        }
         else
         {
             idler.SigningIn = true;
@@ -242,6 +250,7 @@ public sealed class MainForm : Form
             if (!idler.SigningIn) return;
             ulong? id = BadgeParser.GetSignedInSteamId(await browser.ReadCurrentPageAsync());
             if (id == null) return;
+            if (idler.Account != id) prices.ForgetCurrency();
             idler.SetAccount(id.Value);
             idler.SigningIn = false;
             UpdateUi();
@@ -263,10 +272,12 @@ public sealed class MainForm : Form
         await idler.RunWhenFreeAsync(async () =>
         {
             dialog.ApplyTo(preferences);
+            prices.Choice = preferences.Currency;
             await idler.ApplySettingsAsync();
             // Last, so a refusal by Windows is shown and doesn't stop the other settings.
             if (dialog.StartWithWindows != startWithWindows) StartupEntry.Set(dialog.StartWithWindows);
         });
+        await UpdatePricesAsync();
     }
 
     private Task ChangeOrderAsync()
@@ -364,6 +375,51 @@ public sealed class MainForm : Form
     {
         if (!idler.IsBusy) UpdateNowPanel();
         await idler.TickAsync();
+        await UpdatePricesAsync();
+    }
+
+    /// <summary>Once a day, and only when the user turned card values on.</summary>
+    private async Task UpdatePricesAsync()
+    {
+        if (IsDisposed || !preferences.ShowCardValues || queue.Games.Count == 0) return;
+        if (prices.IsCurrencyDue && !idler.SessionExpired)
+        {
+            // Loads a page on Steam's website, so it has to wait its turn; the next tick tries again.
+            if (idler.IsBusy || idler.SigningIn) return;
+            await idler.RunAsync(() => prices.FindCurrencyAsync(browser.GetCurrencyAsync));
+        }
+        if (IsDisposed || !prices.IsDue) return;
+        await prices.UpdateAsync();
+        if (!IsDisposed) UpdateUi();
+    }
+
+    private void UpdateValues()
+    {
+        if (showsValues != preferences.ShowCardValues)
+        {
+            showsValues = preferences.ShowCardValues;
+            if (showsValues) list.AddColumn("Value", 60, 0.1, HorizontalAlignment.Right);
+            else list.RemoveLastColumn();
+        }
+        if (!showsValues)
+        {
+            statsBar.UpdateValue(null);
+            return;
+        }
+        if (prices.Updated == null)
+        {
+            statsBar.UpdateValue(new CardValue(null, null, "No prices yet. If the website can't be reached, the app tries again in an hour."));
+            return;
+        }
+        long left = queue.Games.Sum(g => (long)(prices.ValueOf(g.AppId, g.DropsRemaining) ?? 0));
+        long dropped = idler.History.Records.Sum(r => (long)(prices.ValueOf(r.AppId, r.Cards) ?? 0));
+        int withoutPrice = queue.Games.Where(g => prices.ValueOf(g.AppId, 1) == null).Sum(g => g.DropsRemaining);
+        string details = $"About what you would get for the cards left, after Steam's fees. Prices from {prices.Updated.Value.LocalDateTime:g}.";
+        if (withoutPrice > 0) details += $" {withoutPrice} cards have no price and aren't counted.";
+        if (prices.IsRateMissing) details += " In US dollars until there is an exchange rate; the app tries again in an hour.";
+        else if (prices.ShownCurrency != Currency.Dollars)
+            details += $" In {prices.ShownCurrency}, at rates by ExchangeRate-API from {prices.RatesUpdated.LocalDateTime:g}.";
+        statsBar.UpdateValue(new CardValue(prices.Format(left), dropped > 0 ? prices.Format(dropped) : null, details));
     }
 
     private void UpdateUi()
@@ -372,6 +428,7 @@ public sealed class MainForm : Form
         list.Visible = filterBar.Visible = statsBar.Visible = !idler.SigningIn;
         statsBar.Update(new DropStats(idler.History.Records, idler.History.WaitingMinutes, DateTimeOffset.Now),
             queue.Games.Sum(g => g.DropsRemaining), queue.CardsToCollect);
+        UpdateValues();
         UpdateNowPanel();
         UpdateList();
         UpdateButtons();
@@ -440,13 +497,15 @@ public sealed class MainForm : Form
                 : queue.IsExcluded(game) ? "Excluded"
                 : queue.IsHeld(game) ? "Held (under 2 hours)"
                 : queue.IsSkipped(game) ? "Skipped" : "Waiting";
-            string[] cells = [game.Name, game.DropsRemaining.ToString(), game.HoursPlayed.ToString("0.0"), state];
+            List<string> cells = [game.Name, game.DropsRemaining.ToString(), game.HoursPlayed.ToString("0.0"), state];
+            if (showsValues) cells.Add(prices.ValueOf(game.AppId, game.DropsRemaining) is int cents ? prices.Format(cents) : "-");
 
             ListViewItem item = list.Items[i];
             item.Tag = game.AppId;
             int icon = icons.GetIndex(game);
             if (item.ImageIndex != icon) item.ImageIndex = icon;
-            for (int c = 0; c < cells.Length; c++)
+            while (item.SubItems.Count < cells.Count) item.SubItems.Add("");
+            for (int c = 0; c < cells.Count; c++)
                 if (item.SubItems[c].Text != cells[c]) item.SubItems[c].Text = cells[c];
             item.ForeColor = queue.IsExcluded(game) || queue.IsHeld(game) ? SystemColors.GrayText : list.ForeColor;
 
