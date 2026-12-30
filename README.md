@@ -6,6 +6,8 @@ It was written from scratch and has no code from Idle Master or Idle Master Exte
 **[Download the latest version](https://github.com/cemduhan/card-idler/releases/latest)** (64-bit Windows).
 Windows may show a warning. [Is this safe?](#is-this-safe) explains why.
 
+**Idling is against Steam's rules and could cost you your account.** [Read more](#faq)
+
 ![Card Idler's window with a list of games, card drops left, hours and status](docs/screenshot.png)
 
 *These games are made up.*
@@ -88,8 +90,10 @@ If they match, the download isn't damaged.
 ## FAQ
 
 **Can my Steam account be banned for this?**
-I can't promise it won't be. Valve hasn't approved this app and can change its rules at any time.
-Read the [Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/) and use the app at your own risk.
+Yes, it could be. Idling for cards is against Steam's current rules. Section 4C of the
+[Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/) bans automation, including faking playtime
+and earning rewards "without genuine user input". Valve says it can restrict or close accounts for this without notice.
+I don't know how often that happens. If you can't afford to lose your account, don't use this app.
 Pause it before you play online games.
 
 **Can my friends see it?**
