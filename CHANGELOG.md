@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.0.1
+
+- Sign out now also deletes the saved pages, history and other data that Steam's website left in the app's browser, not only the cookies.
+- The app's browser no longer sends crash reports to Microsoft, and pages in it can't download files, open other apps or ask for your camera or location.
+- The window opens in about half the time, and the browser gives memory back between checks.
+- New setting: always start idling when Windows starts the app, even if you had paused it. On by default. It only matters if the app starts with Windows.
+- The app remembers which game it was on when you pause it, also after a restart.
+- While paused for a game, the app now says that idling resumes by itself within 15 seconds after the game has fully closed.
+- Each release now has signed proof that GitHub built it from this code. The README explains how to check it.
+
 ## 1.0.0
 
 - New look, with each game's picture in the list and the current game across the top. The pictures come from Steam's own folder on your PC.

@@ -46,7 +46,7 @@ internal static class Program
             showWait = WhenSet(showRequest, app.ShowWindow);
             exitWait = WhenSet(exitRequest, app.ExitApp);
         };
-        int code = AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+        int code = AppBuilder.Configure<App>().UseWin32().UseSkia().UseHarfBuzz().StartWithClassicDesktopLifetime(args);
         showWait?.Unregister(null);
         exitWait?.Unregister(null);
         return code;

@@ -195,7 +195,7 @@ internal static class Tests
             loaded = Preferences.Load(path);
             Equal("limits group size", 32, loaded.WarmUpGames);
             Equal("limits hours", 0.5, loaded.WarmUpHours);
-            Equal("old file gets defaults", true, loaded.PauseWhilePlaying);
+            Equal("old file gets defaults", true, loaded.PauseWhilePlaying && loaded.AlwaysStartIdling);
             Equal("warm-up is off by default", false, loaded.WarmUp);
             new Preferences { Sort = GameOrder.MostHours, WasIdling = true, LastGame = 5 }.Save(path);
             loaded = Preferences.Load(path);

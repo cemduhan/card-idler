@@ -15,10 +15,25 @@
     <!-- Only a design tool would need to open a window without its model. -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <!-- The only place the version is set. Release tags must match it. -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
+    <!-- The app is in English, so .NET's translated messages aren't needed. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Little memory is used, so cleaning it up needs no thread of its own. Counts for every idle process. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- packages.lock.json has a checksum of every package below; a changed one fails the release. -->
+    <!-- Compiled ahead for releases, which halves the time until the window appears. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishSelfContained>true</PublishSelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <!-- The parts of Avalonia.Desktop that Windows needs, without the ones for Linux and Mac. -->
+    <PackageReference Include="Avalonia.Win32" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
   </ItemGroup>

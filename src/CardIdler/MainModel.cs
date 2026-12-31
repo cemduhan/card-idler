@@ -486,13 +486,12 @@ public sealed class MainModel : Observable, IDisposable
         return Task.CompletedTask;
     });
 
-    public Task SignOutAsync() => Idler.RunAsync(() =>
+    public Task SignOutAsync() => Idler.RunAsync(async () =>
     {
         Idler.StopConnecting();
-        Idler.SignOut();
+        await Idler.SignOutAsync();
         prices.ForgetCurrency();
         page = Page.Games;
-        return Task.CompletedTask;
     });
 
     private async Task OnPageLoadedAsync()

@@ -65,7 +65,7 @@ internal static class IdlerTests
             Check();
             return Task.FromResult(Games.Where(g => g.AppId == appId).Select(g => (int?)g.Drops).FirstOrDefault());
         }
-        public void SignOut() => Account = null;
+        public Task SignOutAsync() { Check(); Account = null; return Task.CompletedTask; }
         public void Set(uint appId, int drops) => Games = Games.Select(g => g.AppId == appId ? (appId, drops, g.Hours) : g).ToList();
     }
 
@@ -210,13 +210,15 @@ internal static class IdlerTests
         Equal("our own game isn't playing", "1", rig.Running);
         rig.Steam.Running.Add((99, "Real Game"));
         rig.Tick();
-        Equal("pauses", " Real Game Idling resumes when you close the game.", $"{rig.Running} {rig.Idler.PausedForGame} {rig.Idler.Status}");
+        Equal("pauses", " Real Game Idling resumes by itself within 15 seconds after the game has fully closed.", $"{rig.Running} {rig.Idler.PausedForGame} {rig.Idler.Status}");
         Equal("still counts as idling after a restart", true, Preferences.Load(Path.Combine(folder, "settings.json")).WasIdling);
+        rig.Idle(60);
+        Equal("stays paused while a long game is open", "", rig.Running);
         rig.Steam.Running.Clear();
         rig.Tick();
         Equal("waits for a second look", "", rig.Running);
         rig.Tick();
-        Equal("resumes", "1", rig.Running);
+        Equal("resumes, message gone", "1  ", $"{rig.Running} {rig.Idler.PausedForGame} {rig.Idler.Status}");
         rig.Steam.Running.Add((99, "Real Game"));
         rig.Tick();
         rig.StartOrPause();
@@ -309,12 +311,29 @@ internal static class IdlerTests
             rig.Idle(1.4);
             Equal("same game", "2", rig.Running);
             rig.StartOrPause();
+            Equal("paused", "", rig.Running);
+        }
+        using (var rig = new Rig(folder, (1, 1, 5), (2, 1, 5)))
+        {
+            rig.Connect();
+            Equal("opened by hand, it waits", "", rig.Running);
+        }
+        using (var rig = new Rig(folder, (1, 1, 5), (2, 1, 5)))
+        {
+            rig.Preferences.AlwaysStartIdling = false;
+            rig.Idler.CarryOnWhenLoaded = true;
+            rig.Connect();
+            Equal("stays paused when set to", "", rig.Running);
         }
         using (var rig = new Rig(folder, (1, 1, 5), (2, 1, 5)))
         {
             rig.Idler.CarryOnWhenLoaded = true;
+            rig.Site.Account = null;
             rig.Connect();
-            Equal("not when it was paused", "", rig.Running);
+            Equal("asks to sign in", "Sign in to Steam", string.Join(";", rig.Notices));
+            rig.Site.Account = 7;
+            rig.Connect();
+            Equal("starts although it was paused, with the same game", "2", rig.Running);
         }
     }
 
@@ -352,8 +371,13 @@ internal static class IdlerTests
         using var rig = new Rig(folder, (1, 2, 5));
         rig.Connect();
         rig.StartOrPause();
-        rig.Idler.SignOut();
+        rig.Site.Problem = new InvalidOperationException("still in use");
+        rig.Run(rig.Idler.SignOutAsync);
+        Equal("a failed sign-out isn't called signed out", " True still in use Paused", $"{rig.Running} {rig.Idler.Account != null} {rig.Idler.Status} {rig.Idler.Queue.State}");
+        rig.Site.Problem = null;
+        rig.Run(rig.Idler.SignOutAsync);
         Equal("signed out", " 0 True 0", $"{rig.Running} {rig.Idler.Queue.Games.Count} {rig.Idler.Account == null} {rig.History.KnownGames.Count}");
+        Equal("the last game is forgotten", 0u, Preferences.Load(Path.Combine(folder, "settings.json")).LastGame);
         rig.Connect();
         Equal("asks to sign in", "Sign in to Steam to see your card drops.", rig.Idler.Status);
     }

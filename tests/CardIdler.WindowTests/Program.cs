@@ -264,6 +264,12 @@ internal static class Program
         Equal("and stops", 1, s.Rig.Runner.Games.Count);
         Toggle("StartupSwitch");
         Equal("start with Windows", true, s.Rig.StartsWithWindows);
+        var always = s.Settings.FindControl<ToggleSwitch>("AlwaysIdleSwitch");
+        Equal("always starting to idle is on by default", "True True", always.IsEffectivelyVisible + " " + always.IsChecked);
+        always.BringIntoView(); Screen.Settle();
+        s.Shot("settings-startup");
+        Toggle("AlwaysIdleSwitch");
+        Equal("it can be turned off", false, Preferences.Load(file).AlwaysStartIdling);
 
         Equal("no values at first", "False ", s.Model.ShowValues + " " + s.Model.Rows[0].Value);
         Toggle("ValuesSwitch"); Screen.Wait(s.Model.TickAsync());

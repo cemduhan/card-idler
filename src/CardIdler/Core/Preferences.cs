@@ -25,6 +25,9 @@ namespace CardIdler.Core
         public bool WasIdling { get; set; }
         public uint LastGame { get; set; }
 
+        /// <summary>When Windows starts the app, idle even if it was paused before. Otherwise only carry on.</summary>
+        public bool AlwaysStartIdling { get; set; } = true;
+
         /// <summary>Games the user allowed although they are under the refund limit.</summary>
         public List<uint> Allowed { get; set; } = new List<uint>();
         public AppTheme Theme { get; set; }

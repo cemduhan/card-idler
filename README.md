@@ -40,8 +40,10 @@ If Steam closes, restarts or signs out, the app waits and continues by itself.
 
 ### Settings
 
-- **Start with Windows** opens the app in the tray when you sign in to Windows. If it was idling when it last closed, it carries on
-  with the same game. If you start the app yourself, it waits until you press **Start**.
+- **Start with Windows** opens the app in the tray when you sign in to Windows. If you start the app yourself, it waits until you
+  press **Start**.
+- **Always start idling with Windows** is on by default and appears once the setting above is on. Windows then starts idling too,
+  even if you had paused it, with the same game as before when possible. Turn it off to carry on only if it was idling when it last closed.
 - **Pause while I play a game** stops idling when you start a real Steam game and resumes after you close it.
   It can't detect you playing the same game that is being idled, so pause by hand for that one.
 - **Keep the PC awake** while idling. The screen can still turn off. Nothing idles while the PC is asleep.
@@ -81,6 +83,8 @@ If that bothers you, read the code and [build it yourself](#build).
 - The number of the latest version, from GitHub, once a day. GitHub sees your IP address. You can turn this off in Settings.
 
 It never reads your password, Steam Guard codes or cookies. There are no analytics and nothing is sent to me.
+The embedded browser is made by Microsoft and may contact Microsoft, for example to check addresses against its list of
+dangerous sites. Its crash reports are turned off, and pages can't download files, open other apps or use your camera or location.
 It doesn't trade, sell or buy anything, or unlock achievements.
 
 ### What it stores
@@ -91,7 +95,7 @@ Everything is in `%LOCALAPPDATA%\CardIdler` on your PC:
 - Your card drop history in `drops.jsonl`: time, game, number of cards and minutes idled. `counts.json` holds each game's
   last known drops left. Neither file contains your account.
 - The last prices, exchange rates and your Steam currency in `prices.json`, if you turned on card values.
-- The embedded browser's profile, which keeps you signed in. **Sign out** deletes its cookies.
+- The embedded browser's profile, which keeps you signed in. **Sign out** deletes its cookies, saved pages and history.
 
 **Start with Windows** also adds one entry to your Windows startup apps, which you can see in Task Manager.
 
@@ -104,6 +108,10 @@ GitHub builds each release from this code and adds a SHA-256 checksum. Run this 
 If they match, the download isn't damaged.
 
     Get-FileHash CardIdler-*.zip
+
+From version 1.0.1, GitHub also signs proof that it built the zip from this code. With the [GitHub CLI](https://cli.github.com) you can check it:
+
+    gh attestation verify CardIdler-v1.0.1-win-x64.zip --repo cemduhan/card-idler
 
 ## FAQ
 

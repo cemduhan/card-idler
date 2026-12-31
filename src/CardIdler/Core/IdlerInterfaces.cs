@@ -28,7 +28,8 @@ public interface ICardSite
     /// <summary>A game's drops left, or null when its page doesn't say.</summary>
     Task<int?> GetDropsRemainingAsync(uint appId);
 
-    void SignOut();
+    /// <summary>Deletes the sign-in and everything else the website left on this PC.</summary>
+    Task SignOutAsync();
 }
 
 /// <summary>Starts and stops idle processes, one per game.</summary>

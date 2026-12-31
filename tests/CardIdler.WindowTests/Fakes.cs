@@ -45,7 +45,7 @@ internal sealed class FakeBrowser : IBrowser
     public string Host => "steamcommunity.com";
     public Task InitializeAsync() { IsReady = true; return Task.CompletedTask; }
     public void ShowSignIn() => SignInShown = true;
-    public void SignOut() => Account = null;
+    public Task SignOutAsync() { Account = null; return Task.CompletedTask; }
     public Task<string> ReadCurrentPageAsync() => Task.FromResult(CurrentPage);
     public Task<string> GetCurrencyAsync() => Task.FromResult("EUR");
     public Task<ulong?> GetSignedInSteamIdAsync() => Task.FromResult(Account);

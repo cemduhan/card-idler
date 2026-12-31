@@ -14,7 +14,7 @@ namespace CardIdler.Core;
 public sealed class Idler : IDisposable
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(10);
-    private const string PlayingHint = "Idling resumes when you close the game.";
+    private const string PlayingHint = "Idling resumes by itself within 15 seconds after the game has fully closed.";
 
     private readonly Preferences preferences;
     private readonly string preferencesPath;
@@ -173,8 +173,8 @@ public sealed class Idler : IDisposable
                 return;
             }
             Status = "Sign in to Steam to see your card drops.";
-            if (CarryOnWhenLoaded && preferences.WasIdling)
-                Notify("Sign in to Steam", "Open Card Idler and sign in to carry on idling.", warning: true);
+            if (CarryOnWhenLoaded && ShouldCarryOn)
+                Notify("Sign in to Steam", "Open Card Idler and sign in to start idling.", warning: true);
         }
         catch (InvalidOperationException ex) when (!loaded && ex is not SignedOutException)
         {
@@ -187,11 +187,12 @@ public sealed class Idler : IDisposable
 
     public void StopConnecting() => connectAt = null;
 
-    public void SignOut()
+    public async Task SignOutAsync()
     {
         StopIdling();
+        Queue.Pause();
+        await site.SignOutAsync(); // when this fails, the user is still signed in and sees why
         Queue.Clear();
-        site.SignOut();
         UpdateHistory(History.ForgetAll);
         Account = null;
         Status = "Signed out.";
@@ -241,11 +242,13 @@ public sealed class Idler : IDisposable
         await CheckMissingGamesAsync(games, watched);
     }
 
-    /// <summary>Starts again after Windows did, if it was idling before, with the same game when possible.</summary>
+    private bool ShouldCarryOn => preferences.WasIdling || preferences.AlwaysStartIdling;
+
+    /// <summary>Starts again after Windows did, with the same game as before when possible.</summary>
     private void CarryOn()
     {
         CarryOnWhenLoaded = false;
-        if (!preferences.WasIdling) return;
+        if (!ShouldCarryOn) return;
         CardGame last = Queue.Games.FirstOrDefault(g => g.AppId == preferences.LastGame);
         if (last != null && Queue.CanSwitchTo(last)) Queue.SwitchTo(last);
         else Queue.Start();
@@ -256,7 +259,8 @@ public sealed class Idler : IDisposable
     {
         if (!loaded) return;
         bool idling = Queue.State == QueueState.Running || PausedForGame != null;
-        uint game = idling ? Queue.Current?.AppId ?? 0 : 0;
+        // Pausing, or opening the app without starting, keeps the last game. Signing out forgets it.
+        uint game = Queue.State != QueueState.Stopped ? Queue.Current?.AppId ?? 0 : Account != null ? preferences.LastGame : 0;
         if (preferences.WasIdling == idling && preferences.LastGame == game) return;
         preferences.WasIdling = idling;
         preferences.LastGame = game;

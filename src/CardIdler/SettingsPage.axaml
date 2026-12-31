@@ -26,7 +26,7 @@
     <Style Selector="ComboBox"><Setter Property="Width" Value="230" /></Style>
   </UserControl.Styles>
 
-  <ScrollViewer x:Name="Scroller">
+  <ScrollViewer>
     <Grid Margin="20,0,20,20">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="760" /></Grid.ColumnDefinitions>
       <StackPanel>
@@ -42,7 +42,7 @@
           <ToggleSwitch x:Name="HoldSwitch" IsChecked="{Binding Settings.HoldRefundable}" AutomationProperties.Name="Leave out games under 2 hours" />
         </HeaderedContentControl>
         <HeaderedContentControl Classes="setting" Header="Move on after" Tag="Hours without a card before the next game gets its turn.">
-          <NumericUpDown x:Name="StallBox" Value="{Binding Settings.StallHours}" Minimum="1" Maximum="24" Increment="0.5" FormatString="0.0" AutomationProperties.Name="Hours without a card before moving on" />
+          <NumericUpDown Value="{Binding Settings.StallHours}" Minimum="1" Maximum="24" Increment="0.5" FormatString="0.0" AutomationProperties.Name="Hours without a card before moving on" />
         </HeaderedContentControl>
 
         <TextBlock Classes="heading" Text="Warm-up" />
@@ -77,8 +77,12 @@
             <ComboBoxItem>Keep running in the tray</ComboBoxItem><ComboBoxItem>Exit Card Idler</ComboBoxItem>
           </ComboBox>
         </HeaderedContentControl>
-        <HeaderedContentControl Classes="setting" Header="Start with Windows" Tag="Opens in the tray, and carries on idling if it was running when the app last closed.">
+        <HeaderedContentControl Classes="setting" Header="Start with Windows" Tag="Opens in the tray.">
           <ToggleSwitch x:Name="StartupSwitch" IsChecked="{Binding Settings.StartWithWindows}" AutomationProperties.Name="Start with Windows" />
+        </HeaderedContentControl>
+        <HeaderedContentControl Classes="setting" Header="Always start idling with Windows" IsVisible="{Binding Settings.StartWithWindows}"
+                                Tag="Even if you had paused it before. When off, it only carries on if it was idling when the app last closed.">
+          <ToggleSwitch x:Name="AlwaysIdleSwitch" IsChecked="{Binding Settings.AlwaysStartIdling}" AutomationProperties.Name="Always start idling with Windows" />
         </HeaderedContentControl>
         <HeaderedContentControl Classes="setting" Header="Tell me about new versions" Tag="Asks GitHub once a day.">
           <ToggleSwitch IsChecked="{Binding Settings.CheckForUpdates}" AutomationProperties.Name="Tell me about new versions" />
@@ -86,7 +90,7 @@
         <HeaderedContentControl Classes="setting" Header="Steam account" Tag="{Binding AccountText}">
           <Button x:Name="SignOutButton" Content="Sign out" IsEnabled="{Binding CanSignOut}" Click="OnSignOut" />
         </HeaderedContentControl>
-        <Button x:Name="AboutButton" Content="About Card Idler" Margin="0,16,0,0" Click="OnAbout" />
+        <Button Content="About Card Idler" Margin="0,16,0,0" Click="OnAbout" />
       </StackPanel>
     </Grid>
   </ScrollViewer>

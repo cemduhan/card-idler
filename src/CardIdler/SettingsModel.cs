@@ -20,6 +20,7 @@ public sealed class SettingsModel : Observable
     public bool WarmUp { get; set => Set(ref field, value); }
     public bool ShowCardValues { get; set => Set(ref field, value); }
     public bool StartWithWindows { get; set => Set(ref field, value); }
+    public bool AlwaysStartIdling { get; set => Set(ref field, value); }
     public bool CheckForUpdates { get; set => Set(ref field, value); }
 
     // A number is null while its box is empty, and a choice -1 while its list is being filled.
@@ -54,6 +55,7 @@ public sealed class SettingsModel : Observable
         Theme = (int)preferences.Theme;
         CloseAction = preferences.ExitOnClose ? 1 : 0;
         StartWithWindows = startWithWindows;
+        AlwaysStartIdling = preferences.AlwaysStartIdling;
         CheckForUpdates = preferences.CheckForUpdates;
         reading = false;
     }
@@ -72,6 +74,7 @@ public sealed class SettingsModel : Observable
         preferences.Currency = Currency > 0 ? Core.Currency.All[Currency - 1].Code : "";
         preferences.Theme = (AppTheme)Theme;
         preferences.ExitOnClose = ExitOnClose;
+        preferences.AlwaysStartIdling = AlwaysStartIdling;
         preferences.CheckForUpdates = CheckForUpdates;
     }
 }

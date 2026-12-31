@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using CardIdler.Core;
 using Microsoft.Web.WebView2.Core;
@@ -35,6 +36,7 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
     private const string Community = "https://steamcommunity.com";
     private readonly SemaphoreSlim gate = new(1, 1);
     private CoreWebView2 core;
+    private int uses;
 
     /// <summary>The window the browser is part of. It doesn't have to be visible.</summary>
     public IntPtr Window { get; set; }
@@ -50,8 +52,10 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
 
     public async Task InitializeAsync()
     {
-        CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, profile);
-        Controller = await environment.CreateCoreWebView2ControllerAsync(Window);
+        // Crash reports would go to Microsoft and can contain parts of pages.
+        var options = new CoreWebView2EnvironmentOptions { IsCustomCrashReportingEnabled = true };
+        CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, profile, options);
+        Controller = await CreateControllerAsync(environment);
         Controller.IsVisible = false; // pages load all the same
         CoreWebView2 created = Controller.CoreWebView2;
 
@@ -59,13 +63,35 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
         settings.IsPasswordAutosaveEnabled = false;
         settings.IsGeneralAutofillEnabled = false;
         settings.AreDevToolsEnabled = false;
+        // Pages have no way to talk to this program.
+        settings.AreHostObjectsAllowed = false;
+        settings.IsWebMessageEnabled = false;
 
         // This is a sign-in window, not a general browser: stay on Steam.
         created.NavigationStarting += (_, e) => e.Cancel = !IsSteamUrl(e.Uri);
         created.NewWindowRequested += (_, e) => e.Handled = true;
+        created.LaunchingExternalUriScheme += (_, e) => e.Cancel = true;
+        created.DownloadStarting += (_, e) => e.Cancel = true;
+        created.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny; // camera, location and so on
         created.NavigationCompleted += (_, _) => PageLoaded?.Invoke();
         core = created;
         Ready?.Invoke();
+    }
+
+    /// <summary>Right after another version closed, its browser may still hold the profile for a moment.</summary>
+    private async Task<CoreWebView2Controller> CreateControllerAsync(CoreWebView2Environment environment)
+    {
+        for (int tries = 1; ; tries++)
+        {
+            try
+            {
+                return await environment.CreateCoreWebView2ControllerAsync(Window);
+            }
+            catch (Exception ex) when (tries < 10 && ex is COMException or InvalidOperationException)
+            {
+                await Task.Delay(1000);
+            }
+        }
     }
 
     public static bool IsSteamUrl(string url) =>
@@ -74,9 +100,50 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
          new[] { "steamcommunity.com", "steampowered.com" }.Any(
              host => uri.Host == host || uri.Host.EndsWith("." + host, StringComparison.Ordinal)));
 
-    public void ShowSignIn() => core.Navigate(Community + "/login/home/?goto=my%2Fbadges%2F&l=english");
+    public void ShowSignIn()
+    {
+        Wake();
+        core.Navigate(Community + "/login/home/?goto=my%2Fbadges%2F&l=english");
+    }
 
-    public void SignOut() => core.CookieManager.DeleteAllCookies();
+    public async Task SignOutAsync()
+    {
+        await NavigateAsync("about:blank"); // so the open page can't save anything again
+        try
+        {
+            // Cookies, saved pages, history and the rest.
+            await core.Profile.ClearBrowsingDataAsync();
+        }
+        catch (COMException ex)
+        {
+            throw new InvalidOperationException("The sign-in could not be deleted. Try again. " + ex.Message);
+        }
+    }
+
+    /// <summary>Drops are checked every 10 minutes, so the browser sleeps and gives memory back in between.</summary>
+    private async Task RestAsync()
+    {
+        int use = uses;
+        await Task.Delay(TimeSpan.FromSeconds(5)); // another page often follows
+        if (use != uses || Controller.IsVisible) return;
+        core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
+        try
+        {
+            await core.TrySuspendAsync();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+            // It just stays awake.
+        }
+        if (use != uses) Wake();
+    }
+
+    private void Wake()
+    {
+        uses++;
+        core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
+        if (core.IsSuspended) core.Resume();
+    }
 
     /// <summary>The account signed in to Steam's website, or null when signed out.</summary>
     public async Task<ulong?> GetSignedInSteamIdAsync()
@@ -110,7 +177,8 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
 
     public async Task<string> GetCurrencyAsync()
     {
-        string html = await LoadAsync("/market/?l=english");
+        await NavigateAsync(Community + "/market/?l=english");
+        string html = await ReadCurrentPageAsync();
         // The page's own script takes its data out of the HTML while loading and keeps it here.
         string data = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("JSON.stringify((window.SSR || {}).loaderData || null)"));
         return Currency.FindOnMarketPage(html + data);
@@ -121,16 +189,18 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
 
     private async Task<string> LoadSignedInAsync(string path)
     {
-        string html = await LoadAsync(path);
+        await NavigateAsync(Community + path);
+        string html = await ReadCurrentPageAsync();
         if (BadgeParser.GetSignedInSteamId(html) != null) return html;
         if (BadgeParser.IsSignedOut(html) || Source.AbsolutePath.StartsWith("/login", StringComparison.Ordinal))
             throw new SignedOutException();
         throw new InvalidOperationException("Steam's website returned an error page.");
     }
 
-    private async Task<string> LoadAsync(string path)
+    private async Task NavigateAsync(string url)
     {
         await gate.WaitAsync();
+        Wake();
         try
         {
             var done = new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>();
@@ -139,11 +209,10 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
             core.NavigationCompleted += Completed;
             try
             {
-                core.Navigate(Community + path);
+                core.Navigate(url);
                 CoreWebView2NavigationCompletedEventArgs result = await done.Task.WaitAsync(TimeSpan.FromSeconds(45));
                 if (!result.IsSuccess)
                     throw new InvalidOperationException($"Could not load Steam's website ({result.WebErrorStatus}, HTTP {result.HttpStatusCode}).");
-                return await ReadCurrentPageAsync();
             }
             catch (TimeoutException)
             {
@@ -157,6 +226,7 @@ public sealed class CommunityBrowser(string profile) : IBrowser, IDisposable
         finally
         {
             gate.Release();
+            _ = RestAsync();
         }
     }
 

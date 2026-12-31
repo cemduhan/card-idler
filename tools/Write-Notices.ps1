@@ -19,7 +19,7 @@ $harfBuzzVersion = Get-PackageVersion 'HarfBuzzSharp.NativeAssets.Win32'
 $angleVersion = Get-PackageVersion 'Avalonia.Angle.Windows.Natives'
 
 # These packages don't contain their license. The texts are from the projects' own repositories, for exactly these versions.
-$saved = @{ 'Avalonia' = '12.2.2'; 'MicroCom.Runtime' = '0.11.7'; 'Tmds.DBus.Protocol' = '0.94.1' }
+$saved = @{ 'Avalonia' = '12.2.2'; 'MicroCom.Runtime' = '0.11.7' }
 foreach ($name in $saved.Keys) {
     $version = Get-PackageVersion $name
     if ($version -ne $saved[$name]) { throw "$name is now $version. Update its text in tools/licenses and the version in this script." }
@@ -45,7 +45,6 @@ $texts = @(
     @("HarfBuzzSharp $harfBuzzVersion", "harfbuzzsharp.nativeassets.win32/$harfBuzzVersion/LICENSE.txt"),
     @("HarfBuzzSharp $harfBuzzVersion, third-party notices", "harfbuzzsharp.nativeassets.win32/$harfBuzzVersion/THIRD-PARTY-NOTICES.txt"),
     @("MicroCom $($saved['MicroCom.Runtime'])", "$PSScriptRoot/licenses/MicroCom.txt"),
-    @("Tmds.DBus $($saved['Tmds.DBus.Protocol'])", "$PSScriptRoot/licenses/Tmds.DBus.txt"),
     @(".NET runtime $netVersion", "microsoft.netcore.app.runtime.win-x64/$netVersion/LICENSE.TXT"),
     @(".NET runtime $netVersion, third-party notices", "microsoft.netcore.app.runtime.win-x64/$netVersion/THIRD-PARTY-NOTICES.TXT"),
     @(".NET Windows Desktop runtime $desktopVersion", "microsoft.windowsdesktop.app.runtime.win-x64/$desktopVersion/LICENSE")

@@ -9,7 +9,7 @@
     <Style Selector="HyperlinkButton TextBlock"><Setter Property="Margin" Value="0" /></Style>
   </Window.Styles>
   <!-- The addresses are in Tag. -->
-  <StackPanel x:Name="Contents" Margin="20,12,20,20">
+  <StackPanel Margin="20,12,20,20">
     <TextBlock x:Name="NameText" FontSize="19" FontWeight="SemiBold" />
     <HyperlinkButton Content="Made by Cem Karagoz" Tag="https://github.com/cemduhan" Click="OnLink" />
     <TextBlock Text="Free and open source, under the MIT License." />
